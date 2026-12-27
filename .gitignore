@@ -1,0 +1,21 @@
+# Build output
+build/
+*.exe
+*.obj
+*.res
+*.pdb
+*.ilk
+*.idb
+*.log
+
+# Visual Studio
+.vs/
+*.user
+*.suo
+*.sln
+*.vcxproj*
+*.filters
+
+# Tools / misc
+Thumbs.db
+Desktop.ini

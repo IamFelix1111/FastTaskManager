@@ -1,0 +1,6 @@
+# Text files are stored with LF; Windows script files are checked out with CRLF (cmd.exe expects it).
+* text=auto
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.png binary
+*.ico binary

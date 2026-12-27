@@ -1,0 +1,53 @@
+// app.rc - resources.  All user-visible strings live in strings.cpp so the UI can
+// follow the system language; dialog controls are re-labelled at runtime.
+#pragma code_page(65001)
+#include "resource.h"
+#include "winres.h"
+
+IDI_APP ICON "app.ico"
+1 RT_MANIFEST "app.manifest"
+
+IDD_RUN DIALOGEX 0, 0, 264, 82
+STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Create new task"
+FONT 9, "Segoe UI"
+BEGIN
+    LTEXT           "Type the name of a program, folder, document or Internet resource, and Windows will open it for you.", IDC_STATIC, 7, 7, 250, 24
+    EDITTEXT        IDC_RUN_EDIT, 7, 34, 250, 14, ES_AUTOHSCROLL
+    DEFPUSHBUTTON   "OK", IDOK, 151, 61, 50, 14
+    PUSHBUTTON      "Cancel", IDCANCEL, 207, 61, 50, 14
+    PUSHBUTTON      "Browse...", IDC_RUN_BROWSE, 7, 61, 62, 14
+END
+
+IDD_ABOUT DIALOGEX 0, 0, 250, 96
+STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_VISIBLE
+CAPTION "About"
+FONT 9, "Segoe UI"
+BEGIN
+    ICON            IDI_APP, IDC_ABOUT_ICON, 10, 10, 32, 32
+    LTEXT           "", IDC_ABOUT_TEXT, 52, 12, 188, 60
+    DEFPUSHBUTTON   "OK", IDOK, 96, 74, 50, 14
+END
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION 1,0,0,0
+PRODUCTVERSION 1,0,0,0
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904b0"
+        BEGIN
+            VALUE "FileDescription", "Fast native Task Manager for Windows"
+            VALUE "ProductName", "Fast Task Manager"
+            VALUE "FileVersion", "1.0.0.0"
+            VALUE "ProductVersion", "1.0.0.0"
+            VALUE "OriginalFilename", "FastTaskManager.exe"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

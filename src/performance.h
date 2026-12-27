@@ -1,0 +1,92 @@
+// performance.h - the Performance tab: a list of devices on the left with
+// spark lines, the selected device's graph and figures on the right.
+#pragma once
+#include "app.h"
+#include "strings.h"
+
+namespace perf {
+
+constexpr int kHistory = 60;                        // samples kept: one minute at the normal rate
+
+enum SeriesKind { SeriesCpu = 0, SeriesMemory, SeriesDisk, SeriesNetwork };
+
+// A ring buffer of one value per update (CPU share, bytes per second, ...).
+struct Series {
+    SeriesKind kind = SeriesCpu;
+    std::wstring name;
+    std::wstring ipv4, ipv6;
+    float values[kHistory] = {};
+    int head = 0;                                   // oldest sample
+    int count = 0;
+    double read = 0, write = 0, active = 0;         // figures that go with the latest sample
+    double send = 0, recv = 0;
+    unsigned long long capacity = 0;
+
+    void Push(float value) {
+        values[(head + count) % kHistory] = value;
+        if (count < kHistory) ++count;
+        else head = (head + 1) % kHistory;
+    }
+    float At(int index) const { return values[(head + index) % kHistory]; }
+    float Max() const {
+        float m = 0.0f;
+        for (int i = 0; i < count; ++i) m = (std::max)(m, At(i));
+        return m;
+    }
+};
+
+// A "label: value" line under the graph.
+struct Stat {
+    Str label;
+    std::wstring value;
+};
+
+class PerfTab {
+public:
+    explicit PerfTab(App& app) : app_(app) {}
+    ~PerfTab();
+    PerfTab(const PerfTab&) = delete;
+    PerfTab& operator=(const PerfTab&) = delete;
+
+    bool Create(HWND parent, HINSTANCE inst);
+    void Resize(int x, int y, int width, int height) { MoveWindow(hwnd, x, y, (std::max)(0, width), (std::max)(0, height), TRUE); }
+    void OnSnapshot(const LiveSnapshot& snap);
+    void UpdateFont();                // follows a DPI change of the frame window
+
+    HWND hwnd = nullptr;
+
+private:
+    static LRESULT CALLBACK WindowProc(HWND window, UINT msg, WPARAM wp, LPARAM lp) {
+        auto* self = reinterpret_cast<PerfTab*>(GetWindowLongPtrW(window, GWLP_USERDATA));
+        if (msg == WM_NCCREATE) {
+            self = static_cast<PerfTab*>(reinterpret_cast<CREATESTRUCTW*>(lp)->lpCreateParams);
+            self->hwnd = window;
+            SetWindowLongPtrW(window, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(self));
+        }
+        return self ? self->HandleMessage(msg, wp, lp) : DefWindowProcW(window, msg, wp, lp);
+    }
+
+    LRESULT HandleMessage(UINT msg, WPARAM wp, LPARAM lp);
+    void Paint(HDC dc, const RECT& rc);
+    void DrawGraph(HDC dc, const RECT& rc, const Series& series, float scale);
+    void EnsureBitmap(HDC reference, int width, int height);
+    void DiscardBitmap() {
+        if (bitmap_) { DeleteObject(bitmap_); bitmap_ = nullptr; }
+        if (memoryDc_) { DeleteDC(memoryDc_); memoryDc_ = nullptr; }
+    }
+    void StatsFor(const Series& series, const SysLive& sys, float& scale, std::wstring& headline, std::vector<Stat>& stats) const;
+    int ItemAt(int y) const;
+    int ItemHeight() const { return app_.Scale(78); }
+
+    App& app_;
+    std::vector<Series> items_;
+    int selected_ = 0;
+    HDC memoryDc_ = nullptr;
+    HBITMAP bitmap_ = nullptr;
+    int bitmapWidth_ = 0, bitmapHeight_ = 0;
+    HFONT boldFont_ = nullptr;
+};
+
+} // namespace perf
+
+perf::PerfTab* CreatePerfTab(App& app, HWND parent, HINSTANCE inst);   // performance.cpp
