@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 IamFelix1111
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // procmodel.cpp - see procmodel.h
 #include "procmodel.h"
 #include "strings.h"

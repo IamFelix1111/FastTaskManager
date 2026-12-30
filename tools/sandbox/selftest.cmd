@@ -1,4 +1,6 @@
 @echo off
+rem SPDX-FileCopyrightText: 2026 IamFelix1111
+rem SPDX-License-Identifier: LGPL-3.0-or-later
 rem FastTaskManager checks inside the shared Windows Sandbox.
 rem Submit from the host:  tools\sandbox\submit.sh
 rem The script must stay pure ASCII: cmd reads it in the system code page.

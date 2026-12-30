@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 IamFelix1111
+# SPDX-License-Identifier: LGPL-3.0-or-later
 """Generate src/app.ico with nothing but the Python standard library.
 
 The icon (a rounded tile with an activity pulse) is drawn as supersampled

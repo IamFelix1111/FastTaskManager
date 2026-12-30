@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 IamFelix1111
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // processes.cpp - the Processes tab.
 //
 // Like Task Manager's Processes tab the rows fall into three groups (apps,
@@ -172,16 +174,24 @@ std::wstring App::ProcCellText(int row, int col) const {
 }
 
 std::wstring App::RowKey(int row) const {
-    if (row < 0 || row >= int(rows.size())) return L"";
-    const ProcListRow& r = rows[row];
+    return row >= 0 && row < int(rowKeys_.size()) ? rowKeys_[row] : std::wstring();
+}
+
+// What selection and keyboard navigation remember a row by.  The keys are computed when the rows
+// are built and stay with them, so they never depend on the process indexes of a newer snapshot:
+// when a process starts or ends, every index after it moves, and a selection looked up by index
+// would land on a different process.
+std::wstring RowKeyOf(const App& app, int row) {
+    const ProcListRow& r = app.rows[row];
     if (r.kind == ProcRowHeader) return L"";
-    if (r.kind == ProcRowGroup) return L"g:" + groups[r.group].key;
-    const ProcRow* p = Proc(r.proc);
+    if (r.kind == ProcRowGroup) return L"g:" + app.groups[r.group].key;
+    const ProcRow* p = app.Proc(r.proc);
     return p ? L"p:" + std::to_wstring(p->key.pid) + L":" + std::to_wstring(p->key.createTime) : L"";
 }
 
 void App::BuildProcessRows() {
     rows.clear();
+    rowKeys_.clear();
     groupView.clear();
     windowTitle.clear();
     if (!snap) return;
@@ -251,6 +261,9 @@ void App::BuildProcessRows() {
         }
     }
     for (auto it = expanded.begin(); it != expanded.end();) it = liveKeys.count(*it) ? std::next(it) : expanded.erase(it);
+
+    rowKeys_.resize(rows.size());
+    for (size_t i = 0; i < rows.size(); ++i) rowKeys_[i] = RowKeyOf(*this, int(i));
 }
 
 void App::UpdateProcessList() {
@@ -279,6 +292,7 @@ void App::UpdateProcessList() {
         }
         if (focusIndex >= 0) ListView_SetItemState(hwndProc, focusIndex, LVIS_FOCUSED, LVIS_FOCUSED);
     }
+    FitColumns();                         // a scroll bar that appeared or vanished changes the width
     if (count > 0) {                      // only the rows on screen are repainted
         const int first = ListView_GetTopIndex(hwndProc);
         const int last = (std::min)(count - 1, first + ListView_GetCountPerPage(hwndProc) + 1);
@@ -300,7 +314,7 @@ std::vector<ProcKey> App::SelectedProcKeys() const {
     if (!snap) return keys;
     if (tab == Tab::Details) {                      // the same commands work on the Details tab
         for (int i = ListView_GetNextItem(hwndDetails, -1, LVNI_SELECTED); i >= 0; i = ListView_GetNextItem(hwndDetails, i, LVNI_SELECTED))
-            if (i < int(detailRows.size())) keys.push_back(snap->procs[detailRows[i]].key);
+            if (i < int(detailKeys_.size())) keys.push_back(detailKeys_[i]);
         return keys;
     }
     for (int i = ListView_GetNextItem(hwndProc, -1, LVNI_SELECTED); i >= 0; i = ListView_GetNextItem(hwndProc, i, LVNI_SELECTED)) {

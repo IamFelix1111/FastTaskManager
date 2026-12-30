@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 IamFelix1111
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // details.cpp - the Details tab: one row per process instance, sortable columns.
 #include "app.h"
 #include "resource.h"
@@ -49,9 +51,9 @@ void App::UpdateDetailList() {
     // The selection follows processes, not row numbers.
     std::vector<ProcKey> selected;
     for (int i = ListView_GetNextItem(hwndDetails, -1, LVNI_SELECTED); i >= 0; i = ListView_GetNextItem(hwndDetails, i, LVNI_SELECTED))
-        if (i < int(detailRows.size())) selected.push_back(snap->procs[detailRows[i]].key);
+        if (i < int(detailKeys_.size())) selected.push_back(detailKeys_[i]);
     const int focused = ListView_GetNextItem(hwndDetails, -1, LVNI_FOCUSED);
-    const ProcKey focusKey = focused >= 0 && focused < int(detailRows.size()) ? snap->procs[detailRows[focused]].key : ProcKey{};
+    const ProcKey focusKey = focused >= 0 && focused < int(detailKeys_.size()) ? detailKeys_[focused] : ProcKey{};
 
     const int count = int(snap->procs.size());
     const int oldCount = int(detailRows.size());
@@ -78,6 +80,8 @@ void App::UpdateDetailList() {
         return detailSortAsc ? r < 0 : r > 0;
     };
     std::stable_sort(detailRows.begin(), detailRows.end(), compare);
+    detailKeys_.resize(count);                 // the keys of the rows as they are shown now
+    for (int i = 0; i < count; ++i) detailKeys_[i] = snap->procs[detailRows[i]].key;
 
     SendMessageW(hwndDetails, LVM_SETITEMCOUNT, WPARAM(count), LPARAM(LVSICF_NOINVALIDATEALL | (count == oldCount ? LVSICF_NOSCROLL : 0)));
     ListView_SetItemState(hwndDetails, -1, 0, LVIS_SELECTED | LVIS_FOCUSED);
@@ -96,6 +100,7 @@ void App::UpdateDetailList() {
     } else if (focusIndex >= 0) {
         ListView_SetItemState(hwndDetails, focusIndex, LVIS_FOCUSED, LVIS_FOCUSED);
     }
+    FitColumns();                         // a scroll bar that appeared or vanished changes the width
     if (count > 0) {
         const int first = ListView_GetTopIndex(hwndDetails);
         ListView_RedrawItems(hwndDetails, first, (std::min)(count - 1, first + ListView_GetCountPerPage(hwndDetails) + 1));

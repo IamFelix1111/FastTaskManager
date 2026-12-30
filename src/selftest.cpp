@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 IamFelix1111
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // selftest.cpp - the scripted check that runs inside Windows Sandbox.
 //
 //   FastTaskManager.exe --selftest <dir>
@@ -7,6 +9,7 @@
 // cost of a snapshot and of a list refresh, writes <dir>\report.txt and exits
 // with 1 when a check failed.
 #include "app.h"
+#include "performance.h"
 #include "resource.h"
 #include "strings.h"
 #include "util.h"
@@ -208,6 +211,18 @@ int ServiceHostRow(const App& app) {
     return -1;
 }
 
+// A copy of the current snapshot with one more process in front of the others, so that every
+// process index moves: what really happens whenever a process starts or ends.
+std::unique_ptr<LiveSnapshot> ShiftedCopy(const LiveSnapshot& snap) {
+    auto copy = std::make_unique<LiveSnapshot>(snap);
+    ProcRow extra;
+    extra.key.pid = 0x7ffffffe;
+    extra.key.createTime = 1;
+    extra.name = L"index-shift.exe";
+    copy->procs.insert(copy->procs.begin() + (copy->procs.empty() ? 0 : 1), extra);
+    return copy;
+}
+
 void SelectRow(HWND list, int row) {
     ListView_SetItemState(list, -1, 0, LVIS_SELECTED | LVIS_FOCUSED);
     if (row >= 0) ListView_SetItemState(list, row, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
@@ -284,6 +299,11 @@ int App::SelfTestTick() {
             headerTexts.insert(text);
         }
         note(headerTextOk && int(headerTexts.size()) == headers, L"the group headers name their categories (" + std::to_wstring(headers) + L" groups)");
+        int columnsWidth = 0;                               // the name column fills the window, like Task Manager
+        RECT listRect{};
+        GetClientRect(hwndProc, &listRect);
+        for (int column = 0; column < 5; ++column) columnsWidth += ListView_GetColumnWidth(hwndProc, column);
+        note(columnsWidth - listRect.right <= 2 && listRect.right - columnsWidth <= 2, L"the columns of the Processes list fill the width of the window");
         int covered = 0;
         for (const auto& g : groups) covered += int(g.procs.size());
         note(covered == int(snap->procs.size()) - 1, L"every process except System Idle is in exactly one row");
@@ -309,6 +329,20 @@ int App::SelfTestTick() {
     case 14:
         ShowTab(Tab::Performance);
         return 0;
+    case 17: {                                      // the list of devices on the left scrolls when it must
+        const int items = perf ? perf->ItemCount() : 0, visible = perf ? perf->VisibleItemCount() : 0;
+        if (perf && items > visible) {
+            SendMessageW(perf->hwnd, WM_MOUSEWHEEL, MAKEWPARAM(0, -WHEEL_DELTA), 0);
+            const int first = perf->FirstVisibleItem();
+            CaptureToPng(hwnd, dir + L"performance-scrolled.png");
+            SendMessageW(perf->hwnd, WM_VSCROLL, MAKEWPARAM(SB_THUMBPOSITION, 0), 0);
+            note(first == 1 && perf->FirstVisibleItem() == 0,
+                 L"the device list on the left scrolls by wheel and scroll bar (" + std::to_wstring(items) + L" devices, " + std::to_wstring(visible) + L" fit)");
+        } else {
+            note(items > 0, L"all " + std::to_wstring(items) + L" devices fit into the list on the left, nothing to scroll");
+        }
+        return 0;
+    }
     case 18:
         note(CaptureToPng(hwnd, dir + L"performance.png"), L"captured performance.png");
         return 0;
@@ -394,6 +428,16 @@ int App::SelfTestTick() {
         note(target >= 0 && expanded.count(groups[rows[target].group].key) && children == int(groups[rows[target].group].procs.size()),
              L"clicking a chevron expands the group and lists its processes beneath it");
         note(CaptureToPng(hwnd, dir + L"expanded.png"), L"captured expanded.png");
+        int child = -1;                                    // a selected child process survives new process indexes
+        for (int i = target + 1; target >= 0 && i < int(rows.size()) && rows[i].kind == ProcRowChild; ++i) if (child < 0) child = i;
+        if (child >= 0 && snap) {
+            SelectRow(hwndProc, child);
+            const auto before = SelectedProcKeys();
+            ApplySnapshot(ShiftedCopy(*snap));
+            const auto after = SelectedProcKeys();
+            note(before.size() == 1 && after.size() == 1 && after.front() == before.front(),
+                 L"a new snapshot that shifts the process indexes keeps the selected child process selected");
+        }
         return 0;
     }
     case 31: {
@@ -436,6 +480,9 @@ int App::SelfTestTick() {
         bool all = !chosen.empty();
         for (const auto& service : chosen) if (service.pid != pid) all = false;
         note(tab == Tab::Services && all, L"\"Go to service(s)\" opens the Services tab with that host's services selected");
+        UpdateServiceList();                               // what every refresh of the service list does
+        const auto kept = SelectedServices();
+        note(!chosen.empty() && kept.size() == chosen.size(), L"refreshing the Services list keeps the selected services selected");
         return 0;
     }
     case 33: {
@@ -443,6 +490,11 @@ int App::SelfTestTick() {
         const int detail = ListView_GetNextItem(hwndDetails, -1, LVNI_SELECTED);
         note(tab == Tab::Details && detail >= 0 && detailRows[detail] < int(snap->procs.size()) && snap->procs[detailRows[detail]].key.pid == selfTestPid_,
              L"Notepad is selected in the Details tab");
+        if (snap) {                                        // and it stays selected when the process indexes move
+            ApplySnapshot(ShiftedCopy(*snap));
+            const auto keys = SelectedProcKeys();
+            note(keys.size() == 1 && keys.front().pid == selfTestPid_, L"a new snapshot that shifts the process indexes keeps Notepad selected in the Details tab");
+        }
         OnCommand(ID_CTX_PRIORITY_FIRST + 1);              // High
         return 0;
     }
@@ -539,7 +591,7 @@ int App::SelfTestTick() {
         return 0;
     // ---- popups: shown modally; the next timer tick runs inside their message loop ----
     case 44:
-        SelectRow(hwndProc, ServiceHostRow(*this));
+        SelectRow(hwndProc, GroupRowOfPid(*this, GetCurrentProcessId()));   // our own row: the menu pops up where the real cursor is
         PostMessageW(hwndProc, WM_CONTEXTMENU, WPARAM(hwndProc), 0);
         return 0;
     case 45: {

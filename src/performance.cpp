@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 IamFelix1111
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // performance.cpp - the Performance tab: see performance.h.
 #include "performance.h"
 #include "strings.h"
@@ -74,7 +76,12 @@ bool PerfTab::Create(HWND parent, HINSTANCE inst) {
     wc.hbrBackground = nullptr;
     wc.lpszClassName = L"FastTaskManager.Perf";
     RegisterClassExW(&wc);
-    hwnd = CreateWindowExW(0, wc.lpszClassName, nullptr, WS_CHILD | WS_CLIPSIBLINGS, 0, 0, 10, 10, parent, nullptr, inst, this);
+    hwnd = CreateWindowExW(0, wc.lpszClassName, nullptr, WS_CHILD | WS_CLIPSIBLINGS | WS_CLIPCHILDREN, 0, 0, 10, 10, parent, nullptr, inst, this);
+    // The list on the left gets a real scroll bar as soon as its items do not all fit
+    // (a machine with a few virtual or VPN adapters has more entries than a small window shows).
+    scrollbar_ = CreateWindowExW(0, WC_SCROLLBARW, nullptr, WS_CHILD | SBS_VERT, 0, 0, ScrollbarWidth(), 10, hwnd, nullptr, inst, nullptr);
+    UpdateScrollbar();
+    PlaceScrollbar();
 
     LOGFONTW logFont{};
     GetObjectW(UiFont(app_), sizeof(logFont), &logFont);
@@ -122,16 +129,61 @@ void PerfTab::OnSnapshot(const LiveSnapshot& snap) {
     }
     items_ = std::move(next);
     if (selected_ >= int(items_.size())) selected_ = int(items_.size()) - 1;
+    MakeSelectionVisible();
+    UpdateScrollbar();
     if (IsWindowVisible(hwnd)) InvalidateRect(hwnd, nullptr, FALSE);
 }
 
+int PerfTab::VisibleItems() const {
+    return (std::max)(1, (clientHeight_ - app_.Scale(6)) / ItemHeight());
+}
+
+void PerfTab::SetScroll(int first) {
+    const int limit = (std::max)(0, int(items_.size()) - VisibleItems());
+    first = (std::min)((std::max)(0, first), limit);
+    if (first == scroll_) return;
+    scroll_ = first;
+    UpdateScrollbar();
+    InvalidateRect(hwnd, nullptr, FALSE);
+}
+
+void PerfTab::MakeSelectionVisible() {
+    const int visible = VisibleItems();
+    if (selected_ < scroll_) scroll_ = (std::max)(0, selected_);
+    else if (selected_ >= scroll_ + visible) scroll_ = selected_ - visible + 1;
+}
+
+void PerfTab::UpdateScrollbar() {
+    if (!scrollbar_) return;
+    const int visible = VisibleItems(), count = int(items_.size());
+    scroll_ = (std::min)((std::max)(0, scroll_), (std::max)(0, count - visible));
+    SCROLLINFO info{};
+    info.cbSize = sizeof(info);
+    info.fMask = SIF_RANGE | SIF_PAGE | SIF_POS;
+    info.nMin = 0;
+    info.nMax = (std::max)(0, count - 1);
+    info.nPage = UINT(visible);
+    info.nPos = scroll_;
+    SetScrollInfo(scrollbar_, SB_CTL, &info, TRUE);
+    const bool needed = count > visible;
+    const bool shown = (GetWindowLongW(scrollbar_, GWL_STYLE) & WS_VISIBLE) != 0;
+    if (needed != shown) {
+        ShowWindow(scrollbar_, needed ? SW_SHOWNA : SW_HIDE);
+        InvalidateRect(hwnd, nullptr, FALSE);       // the area the bar gave back
+    }
+}
+
+// The bar sits at the right edge of the left pane and is as tall as the window.
+void PerfTab::PlaceScrollbar() {
+    if (scrollbar_) MoveWindow(scrollbar_, app_.Scale(210) - ScrollbarWidth(), 0, ScrollbarWidth(), clientHeight_, TRUE);
+}
+
+// The item under a point of the list; a partly visible item at the bottom still counts.
 int PerfTab::ItemAt(int y) const {
     const int top = app_.Scale(6);
-    if (!items_.empty() && y >= top) {
-        const int index = (y - top) / ItemHeight();
-        if (index >= 0 && index < int(items_.size())) return index;
-    }
-    return -1;
+    if (items_.empty() || y < top) return -1;
+    const int index = scroll_ + (y - top) / ItemHeight();
+    return index < int(items_.size()) ? index : -1;
 }
 
 LRESULT PerfTab::HandleMessage(UINT msg, WPARAM wp, LPARAM lp) {
@@ -147,6 +199,27 @@ LRESULT PerfTab::HandleMessage(UINT msg, WPARAM wp, LPARAM lp) {
         EndPaint(hwnd, &ps);
         return 0;
     }
+    case WM_SIZE:
+        clientHeight_ = HIWORD(lp);
+        UpdateScrollbar();
+        PlaceScrollbar();
+        return 0;
+    case WM_VSCROLL: {                // from the scroll bar control of the list on the left
+        const int request = LOWORD(wp);
+        if (request == SB_LINEUP) SetScroll(scroll_ - 1);
+        else if (request == SB_LINEDOWN) SetScroll(scroll_ + 1);
+        else if (request == SB_PAGEUP) SetScroll(scroll_ - VisibleItems());
+        else if (request == SB_PAGEDOWN) SetScroll(scroll_ + VisibleItems());
+        else if (request == SB_THUMBPOSITION || request == SB_THUMBTRACK) SetScroll(HIWORD(wp));
+        return 0;
+    }
+    case WM_MOUSEWHEEL: {
+        wheelCarry_ += GET_WHEEL_DELTA_WPARAM(wp);
+        const int notches = wheelCarry_ / WHEEL_DELTA;      // wheel up: earlier items
+        wheelCarry_ -= notches * WHEEL_DELTA;
+        if (notches) SetScroll(scroll_ - notches);
+        return 0;
+    }
     case WM_LBUTTONDOWN: {
         const int index = ItemAt(GET_Y_LPARAM(lp));
         if (index >= 0 && index != selected_) {
@@ -156,13 +229,19 @@ LRESULT PerfTab::HandleMessage(UINT msg, WPARAM wp, LPARAM lp) {
         }
         return 0;
     }
-    case WM_KEYDOWN:
-        if ((wp == VK_DOWN || wp == VK_UP) && !items_.empty()) {
-            selected_ = (std::min)(int(items_.size()) - 1, (std::max)(0, selected_ + (wp == VK_DOWN ? 1 : -1)));
-            InvalidateRect(hwnd, nullptr, FALSE);
-            return 0;
-        }
-        break;
+    case WM_KEYDOWN: {
+        int step = 0;
+        if (wp == VK_DOWN) step = 1;
+        else if (wp == VK_UP) step = -1;
+        else if (wp == VK_NEXT) step = VisibleItems();
+        else if (wp == VK_PRIOR) step = -VisibleItems();
+        if (!step || items_.empty()) break;
+        selected_ = (std::min)(int(items_.size()) - 1, (std::max)(0, selected_ + step));
+        MakeSelectionVisible();
+        UpdateScrollbar();
+        InvalidateRect(hwnd, nullptr, FALSE);
+        return 0;
+    }
     case WM_NCDESTROY:
         DiscardBitmap();
         return 0;
@@ -273,7 +352,11 @@ void PerfTab::Paint(HDC dc, const RECT& rc) {
     const HGDIOBJ oldFont = SelectObject(mem, font);
     SetBkMode(mem, TRANSPARENT);
 
+    clientHeight_ = rc.bottom;
+    const int count = int(items_.size()), visible = VisibleItems();
+    scroll_ = (std::min)((std::max)(0, scroll_), (std::max)(0, count - visible));
     const int leftWidth = app_.Scale(210);
+    const int listRight = leftWidth - (count > visible ? ScrollbarWidth() : 0);
     RECT left{ 0, 0, leftWidth, rc.bottom };
     FillRect(mem, &left, GetSysColorBrush(COLOR_BTNFACE));
     RECT right{ leftWidth, 0, rc.right, rc.bottom };
@@ -285,9 +368,9 @@ void PerfTab::Paint(HDC dc, const RECT& rc) {
     // ---- left: one entry per device ----
     const int itemHeight = ItemHeight();
     int y = app_.Scale(6);
-    for (int i = 0; i < int(items_.size()); ++i, y += itemHeight) {
+    for (int i = scroll_; i < count && y < rc.bottom; ++i, y += itemHeight) {
         const Series& series = items_[i];
-        RECT item{ app_.Scale(4), y, leftWidth - app_.Scale(4), y + itemHeight - app_.Scale(4) };
+        RECT item{ app_.Scale(4), y, listRight - app_.Scale(4), y + itemHeight - app_.Scale(4) };
         if (i == selected_) {
             HBRUSH brush = CreateSolidBrush(RGB(204, 232, 255));
             FillRect(mem, &item, brush);

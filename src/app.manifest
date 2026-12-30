@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<!-- SPDX-FileCopyrightText: 2026 IamFelix1111 -->
+<!-- SPDX-License-Identifier: LGPL-3.0-or-later -->
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
   <assemblyIdentity type="win32" name="FastTaskManager" version="1.0.0.0"/>
   <description>Fast native Task Manager for Windows</description>

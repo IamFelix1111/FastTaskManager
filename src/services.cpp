@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 IamFelix1111
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // services.cpp - the Services tab and the service list the Processes tab uses
 // to name service hosts ("Service Host: ...").
 #include "app.h"
@@ -61,6 +63,12 @@ std::vector<ServiceInfo> EnumerateServices() {
 
 void App::UpdateServiceList() {
     if (!hwndServices) return;
+    // The selection follows services, not row numbers, across refreshes and re-sorts.
+    std::vector<std::wstring> selected;
+    for (int i = ListView_GetNextItem(hwndServices, -1, LVNI_SELECTED); i >= 0; i = ListView_GetNextItem(hwndServices, i, LVNI_SELECTED))
+        if (i < int(serviceKeys_.size())) selected.push_back(serviceKeys_[i]);
+    const int focusedRow = ListView_GetNextItem(hwndServices, -1, LVNI_FOCUSED);
+    const std::wstring focusKey = focusedRow >= 0 && focusedRow < int(serviceKeys_.size()) ? serviceKeys_[focusedRow] : std::wstring();
     const int count = int(services.size());
     const int oldCount = int(serviceRows.size());
     serviceRows.resize(count);
@@ -79,8 +87,18 @@ void App::UpdateServiceList() {
         return serviceSortAsc ? r < 0 : r > 0;
     });
 
+    serviceKeys_.resize(count);                // the service of each row as it is shown now
+    for (int i = 0; i < count; ++i) serviceKeys_[i] = services[serviceRows[i]].name;
+
     SendMessageW(hwndServices, LVM_SETITEMCOUNT, WPARAM(count), LPARAM(LVSICF_NOINVALIDATEALL | (count == oldCount ? LVSICF_NOSCROLL : 0)));
     ListView_SetItemState(hwndServices, -1, 0, LVIS_SELECTED | LVIS_FOCUSED);
+    int focusIndex = -1;
+    for (int i = 0; i < count; ++i) {
+        if (std::find(selected.begin(), selected.end(), serviceKeys_[i]) == selected.end()) continue;
+        ListView_SetItemState(hwndServices, i, LVIS_SELECTED, LVIS_SELECTED);
+        if (!focusKey.empty() && serviceKeys_[i] == focusKey) focusIndex = i;
+    }
+    if (focusIndex >= 0) ListView_SetItemState(hwndServices, focusIndex, LVIS_FOCUSED, LVIS_FOCUSED);
     if (selectServicesPid_) {                 // came from "Go to service(s)"
         int reveal = -1;
         for (int i = 0; i < count; ++i) {
@@ -94,6 +112,7 @@ void App::UpdateServiceList() {
         }
         selectServicesPid_ = 0;
     }
+    FitColumns();                         // a scroll bar that appeared or vanished changes the width
     if (count > 0) {
         const int first = ListView_GetTopIndex(hwndServices);
         ListView_RedrawItems(hwndServices, first, (std::min)(count - 1, first + ListView_GetCountPerPage(hwndServices) + 1));

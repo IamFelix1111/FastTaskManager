@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 IamFelix1111
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // snapshot.h - one-shot collection of everything the window shows.
 //
 // A single NtQuerySystemInformation(SystemProcessInformation) call returns CPU

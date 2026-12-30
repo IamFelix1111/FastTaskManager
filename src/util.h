@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 IamFelix1111
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // util.h - formatting helpers shared by the UI (units follow Task Manager's
 // conventions: CPU in whole percent, memory in KB/MB, rates in MB/s or Kbps).
 #pragma once

@@ -4,3 +4,5 @@
 *.bat text eol=crlf
 *.png binary
 *.ico binary
+# The license text must stay a verbatim copy: never touch its line endings.
+LICENSE -text

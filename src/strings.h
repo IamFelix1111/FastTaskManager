@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 IamFelix1111
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // strings.h - UI string table.
 // English and Simplified Chinese are compiled into the executable; the language
 // is chosen once at start-up from the user's UI language (see strings.cpp).
@@ -122,8 +124,8 @@
     X(DlgOk,                  L"OK",                                         L"确定")                \
     X(DlgCancel,              L"Cancel",                                     L"取消")                \
     X(DlgAboutTitle,          L"About Fast Task Manager",                    L"关于快速任务管理器")   \
-    X(DlgAboutText,           L"{0} version {1}\n\nA fast, native task manager for Windows.\n\nOne system call collects every process; a virtual list view paints only the rows you can see.\n\nBuilt with the Windows API and C++17 - no frameworks, no runtime dependencies.", \
-                              L"{0} 版本 {1}\n\n快速、原生的 Windows 任务管理器。\n\n一次系统调用采集全部进程; 虚拟列表只绘制可见的行。\n\n纯 Win32 API + C++17 编写, 无框架、无运行时依赖。") \
+    X(DlgAboutText,           L"{0} version {1}\n\nA fast, native task manager for Windows.\n\nOne system call per refresh; only the visible rows are painted.\n\nWindows API and C++17 - no frameworks, no runtime dependencies.\n\nLicensed under GNU LGPL v3 or later.", \
+                              L"{0} 版本 {1}\n\n快速、原生的 Windows 任务管理器。\n\n一次系统调用采集全部进程; 只绘制可见的行。\n\n纯 Win32 API + C++17 编写, 无框架、无运行时依赖。\n\n以 GNU LGPL 第 3 版或更新版本授权。") \
     X(WarnEndSystem,          L"Do you want to end the system process \"{0}\"? Ending it can make Windows unstable or shut down, and all unsaved data will be lost.", \
                               L"是否要结束系统进程“{0}”?这样做可能导致 Windows 不稳定或关闭, 所有未保存的数据都将丢失。") \
     X(ErrTerminate,           L"Unable to terminate process \"{0}\".",        L"无法结束进程“{0}”。")  \

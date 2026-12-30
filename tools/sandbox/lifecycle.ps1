@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 IamFelix1111
+# SPDX-License-Identifier: LGPL-3.0-or-later
 # Lifecycle checks for FastTaskManager inside the sandbox: single instance, closing through the
 # window (which saves the settings), restoring them on the next start.  ASCII only.
 param([string]$App, [string]$Out)

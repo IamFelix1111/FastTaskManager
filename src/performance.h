@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 IamFelix1111
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // performance.h - the Performance tab: a list of devices on the left with
 // spark lines, the selected device's graph and figures on the right.
 #pragma once
@@ -52,6 +54,9 @@ public:
     void Resize(int x, int y, int width, int height) { MoveWindow(hwnd, x, y, (std::max)(0, width), (std::max)(0, height), TRUE); }
     void OnSnapshot(const LiveSnapshot& snap);
     void UpdateFont();                // follows a DPI change of the frame window
+    int ItemCount() const { return int(items_.size()); }
+    int FirstVisibleItem() const { return scroll_; }
+    int VisibleItemCount() const { return VisibleItems(); }
 
     HWND hwnd = nullptr;
 
@@ -77,10 +82,20 @@ private:
     void StatsFor(const Series& series, const SysLive& sys, float& scale, std::wstring& headline, std::vector<Stat>& stats) const;
     int ItemAt(int y) const;
     int ItemHeight() const { return app_.Scale(78); }
+    int VisibleItems() const;         // whole items that fit into the list on the left
+    void SetScroll(int first);        // item to show at the top of that list, clamped
+    void UpdateScrollbar();           // range and position of the list's scroll bar, shown only when needed
+    void PlaceScrollbar();
+    void MakeSelectionVisible();
+    static int ScrollbarWidth() { return GetSystemMetrics(SM_CXVSCROLL); }
 
     App& app_;
     std::vector<Series> items_;
     int selected_ = 0;
+    int scroll_ = 0;                  // first item shown in the list on the left
+    int clientHeight_ = 0;
+    int wheelCarry_ = 0;              // partial notches of a high-resolution mouse wheel
+    HWND scrollbar_ = nullptr;
     HDC memoryDc_ = nullptr;
     HBITMAP bitmap_ = nullptr;
     int bitmapWidth_ = 0, bitmapHeight_ = 0;

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 IamFelix1111
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // actions.cpp - everything the user can trigger against a process.
 #include "app.h"
 #include "resource.h"

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 IamFelix1111
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // main.cpp - entry point, frame window, tab strip, footer, worker thread.
 #include "performance.h"
 #include <psapi.h>
@@ -415,14 +417,14 @@ void App::CreateControls() {
     SetWindowSubclass(hwndProc, ProcListSubclassProc, 1, 0);
 
     hwndDetails = CreateList(hwnd, inst);
-    AddColumn(hwndDetails, 0, Tr(Str::ColName), 230, false, dpi);
-    AddColumn(hwndDetails, 1, Tr(Str::ColPid), 75, true, dpi);
-    AddColumn(hwndDetails, 2, Tr(Str::ColStatus), 90, false, dpi);
-    AddColumn(hwndDetails, 3, Tr(Str::ColUser), 170, false, dpi);
-    AddColumn(hwndDetails, 4, Tr(Str::ColCpu), 70, true, dpi);
-    AddColumn(hwndDetails, 5, Tr(Str::ColMemActivePrivate), 190, true, dpi);
-    AddColumn(hwndDetails, 6, Tr(Str::ColDisk), 100, true, dpi);
-    AddColumn(hwndDetails, 7, Tr(Str::ColDescription), 300, false, dpi);
+    AddColumn(hwndDetails, 0, Tr(Str::ColName), 240, false, dpi);
+    AddColumn(hwndDetails, 1, Tr(Str::ColPid), 70, true, dpi);
+    AddColumn(hwndDetails, 2, Tr(Str::ColStatus), 85, false, dpi);
+    AddColumn(hwndDetails, 3, Tr(Str::ColUser), 140, false, dpi);
+    AddColumn(hwndDetails, 4, Tr(Str::ColCpu), 65, true, dpi);
+    AddColumn(hwndDetails, 5, Tr(Str::ColMemActivePrivate), 170, true, dpi);
+    AddColumn(hwndDetails, 6, Tr(Str::ColDisk), 90, true, dpi);
+    AddColumn(hwndDetails, 7, Tr(Str::ColDescription), 220, false, dpi);   // widened to the window edge by Layout()
     SetWindowSubclass(hwndDetails, ListMenuSubclassProc, 2, 0);
 
     hwndServices = CreateList(hwnd, inst);
@@ -546,6 +548,24 @@ void App::OnCommand(int id) {
     }
 }
 
+// Like Task Manager, one column of each list takes exactly the width the others leave: the name
+// column of the Processes list, the description column of the other two, never narrower than a
+// readable minimum.  It runs whenever the window or the row count changes, because a scroll bar
+// that appears or disappears changes the width that is available.
+void App::FitColumns() {
+    const auto fill = [](HWND list, int column, int columns, int minimum) {
+        RECT client{};
+        if (!list || !GetClientRect(list, &client)) return;
+        int others = 0;
+        for (int i = 0; i < columns; ++i) if (i != column) others += ListView_GetColumnWidth(list, i);
+        const int width = (std::max)(minimum, int(client.right) - others);
+        if (width != ListView_GetColumnWidth(list, column)) ListView_SetColumnWidth(list, column, width);
+    };
+    fill(hwndProc, 0, 5, Scale(300));
+    fill(hwndDetails, 7, 8, Scale(200));
+    fill(hwndServices, 2, 4, Scale(300));
+}
+
 void App::Layout() {
     if (!hwnd || !hwndTabs) return;
     RECT rc{};
@@ -557,6 +577,8 @@ void App::Layout() {
     MoveWindow(hwndDetails, 0, strip, rc.right, contentHeight, TRUE);
     MoveWindow(hwndServices, 0, strip, rc.right, contentHeight, TRUE);
     if (perf) perf->Resize(0, strip, rc.right, contentHeight);
+
+    FitColumns();
     InvalidateRect(hwnd, nullptr, FALSE);
 }
 
@@ -1032,8 +1054,9 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCmd) {
     });
 
     // One instance, like Task Manager itself: a second launch brings the first one forward.
+    // (A self-test run is a second instance by design and does not touch the one that is open.)
     const HANDLE single = CreateMutexW(nullptr, TRUE, kSingleInstance);
-    if (single && GetLastError() == ERROR_ALREADY_EXISTS) {
+    if (options.selfTestDir.empty() && single && GetLastError() == ERROR_ALREADY_EXISTS) {
         if (HWND other = FindWindowW(kWindowClass, nullptr)) {
             ShowWindow(other, IsIconic(other) ? SW_RESTORE : SW_SHOW);
             SetForegroundWindow(other);

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 IamFelix1111
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // meta.h - background loader for everything that needs a per-process handle or
 // touches the file system: icons, version info (description / company) and the
 // owner of the process token.  Work is queued from the UI thread and the

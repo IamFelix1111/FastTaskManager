@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 IamFelix1111
+# SPDX-License-Identifier: LGPL-3.0-or-later
 param([string]$App, [string]$Out)
 # Runs inside Windows Sandbox (called by selftest.cmd).  For every tab it starts the program the
 # normal way, measures how long the window takes to appear and checks that it closes by itself.

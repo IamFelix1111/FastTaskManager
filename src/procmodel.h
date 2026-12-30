@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 IamFelix1111
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // procmodel.h - the logic behind the Processes tab: which of the three groups a
 // process belongs to and which processes are merged into one row.  It is pure
 // (snapshot in, groups out) so it can be exercised without a window.

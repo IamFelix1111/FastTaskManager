@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 IamFelix1111
+// SPDX-License-Identifier: LGPL-3.0-or-later
 // app.h - the application object.
 //
 // main.cpp owns the frame window, the tab strip, the footer and the worker
@@ -90,10 +92,12 @@ public:
     bool procSortAsc = true;
 
     std::vector<int> detailRows;
+    std::vector<ProcKey> detailKeys_;            // the process of each row above; outlives a new snapshot
     int detailSortCol = 0;
     bool detailSortAsc = true;
 
     std::vector<int> serviceRows;
+    std::vector<std::wstring> serviceKeys_;      // the service name of each row above
     int serviceSortCol = 0;
     bool serviceSortAsc = true;
 
@@ -181,6 +185,7 @@ public:
     void ApplyServices(std::vector<ServiceInfo>&& list);
     void RequestMeta();
     void Layout();
+    void FitColumns();                  // one column of each list takes the width the others leave
     void RecreateFont();
     void RefreshSystemImages();
     bool CaptureToPng(HWND window, const std::wstring& path);
@@ -219,6 +224,7 @@ private:
     HANDLE selfTestProc_ = nullptr;         // application the self-test starts and ends (notepad.exe)
     DWORD selfTestPid_ = 0;
     std::wstring anchorKey_;                 // Processes tab: where a shift-selection starts
+    std::vector<std::wstring> rowKeys_;      // Processes tab: the key of each row, fixed when the rows were built
     ULONG_PTR selectDetailsPid_ = 0;         // "Go to details": select this process after the next rebuild
     DWORD selectServicesPid_ = 0;            // "Go to services": select the services of this process
     ULONGLONG processStartFileTime_ = 0;
