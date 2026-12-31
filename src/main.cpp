@@ -628,7 +628,6 @@ void App::ShowTab(Tab t) {
     ShowWindow(hwndDetails, t == Tab::Details ? SW_SHOW : SW_HIDE);
     ShowWindow(hwndServices, t == Tab::Services ? SW_SHOW : SW_HIDE);
     if (t == Tab::Processes) UpdateProcessList();
-    else if (t == Tab::Performance) { if (snap && perf) perf->OnSnapshot(*snap); }
     else if (t == Tab::Details) UpdateDetailList();
     else if (!services.empty()) UpdateServiceList();
     else {
@@ -715,20 +714,6 @@ void App::WorkerMain() {
             if (!servicesPosted_.exchange(true) && !PostMessageW(hwnd, WM_APP_SERVICES, 0, 0)) servicesPosted_ = false;
             serviceList.release();
         }
-
-        auto snapshot = snapshotter.Capture();
-        if (!snapshot) {
-            Trace(L"Capture() failed, status=0x" + Hex(snapshotter.lastStatus) + L" (attempt " + std::to_wstring(++failedCaptures_) + L")");
-            if (failedCaptures_ > 20) { failedCaptures_ = 0; std::this_thread::sleep_for(std::chrono::milliseconds(500)); }
-            continue;
-        }
-        {
-            std::lock_guard<std::mutex> lock(slotMx_);
-            delete pendingSnap_;
-            pendingSnap_ = snapshot.get();
-        }
-        if (!snapPosted_.exchange(true) && !PostMessageW(hwnd, WM_APP_SNAPSHOT, 0, 0)) snapPosted_ = false;
-        snapshot.release();
     }
 }
 
@@ -764,9 +749,10 @@ void App::RequestMeta() {
 void App::ApplySnapshot(std::unique_ptr<LiveSnapshot> s) {
     snap = std::move(s);
     RequestMeta();
+    if (perf) perf->OnSnapshot(*snap);     // the graphs keep their history whatever page is open, like Task Manager
     switch (tab) {
     case Tab::Processes: UpdateProcessList(); break;
-    case Tab::Performance: if (perf) perf->OnSnapshot(*snap); break;
+    case Tab::Performance: break;
     case Tab::Details: UpdateDetailList(); break;
     default: break;
     }
@@ -927,10 +913,12 @@ int App::Run(HINSTANCE instance, int, const LaunchOptions& launch) {
 
     INITCOMMONCONTROLSEX controls{ sizeof(controls), ICC_LISTVIEW_CLASSES | ICC_STANDARD_CLASSES };
     InitCommonControlsEx(&controls);
-    LoadSettings(*this);
-    Trace(L"settings loaded: tab=" + std::to_wstring(startTab) + L" rect=" + std::to_wstring(startRect.left) + L"," + std::to_wstring(startRect.top) + L" "
-          + std::to_wstring(startRect.right - startRect.left) + L"x" + std::to_wstring(startRect.bottom - startRect.top)
-          + (startRectValid ? L" valid" : L" (none)") + L", always on top=" + std::wstring(alwaysOnTop ? L"yes" : L"no") + L", speed=" + std::to_wstring(updateSpeed.load()));
+    if (options.selfTestDir.empty()) {                // the self-test always starts from the default settings
+        LoadSettings(*this);
+        Trace(L"settings loaded: tab=" + std::to_wstring(startTab) + L" rect=" + std::to_wstring(startRect.left) + L"," + std::to_wstring(startRect.top) + L" "
+              + std::to_wstring(startRect.right - startRect.left) + L"x" + std::to_wstring(startRect.bottom - startRect.top)
+              + (startRectValid ? L" valid" : L" (none)") + L", always on top=" + std::wstring(alwaysOnTop ? L"yes" : L"no") + L", speed=" + std::to_wstring(updateSpeed.load()));
+    }
 
     WNDCLASSEXW wc{ sizeof(wc) };
     wc.style = CS_DBLCLKS;

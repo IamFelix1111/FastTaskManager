@@ -252,6 +252,8 @@ HWND FindThreadWindow(const wchar_t* className) {
 int App::SelfTestTick() {
     const int step = selfTestStep_++;
     Trace(L"selftest step " + std::to_wstring(step) + L", snapshots so far " + std::to_wstring(snapshotCount_));
+    static int snapshotsAt39 = 0;                      // for the "one snapshot per interval" check at the end
+    static int snapshotsAt14 = 0, paintedAt14 = 0;     // for the Performance page repaint check at step 18
     auto note = [&](bool ok, const std::wstring& what) {
         selfTestLog_ += ok ? L"ok   " : L"FAIL ";
         selfTestLog_ += what;
@@ -328,6 +330,8 @@ int App::SelfTestTick() {
         return 0;
     case 14:
         ShowTab(Tab::Performance);
+        snapshotsAt14 = snapshotCount_;                 // the page must repaint when new data arrives while it is visible
+        paintedAt14 = perf ? perf->PaintedSnapshot() : 0;
         return 0;
     case 17: {                                      // the list of devices on the left scrolls when it must
         const int items = perf ? perf->ItemCount() : 0, visible = perf ? perf->VisibleItemCount() : 0;
@@ -345,6 +349,9 @@ int App::SelfTestTick() {
     }
     case 18:
         note(CaptureToPng(hwnd, dir + L"performance.png"), L"captured performance.png");
+        note(perf && perf->PaintedSnapshot() > paintedAt14 && snapshotCount_ > snapshotsAt14 && perf->PaintedSnapshot() >= snapshotCount_ - 1,
+             L"every new snapshot repaints the visible Performance page (painted " + std::to_wstring(perf ? perf->PaintedSnapshot() : 0)
+             + L" of " + std::to_wstring(snapshotCount_) + L" snapshots)");
         return 0;
     case 19:
         ShowTab(Tab::Services);
@@ -514,6 +521,7 @@ int App::SelfTestTick() {
         note(selfTestProc_ && WaitForSingleObject(selfTestProc_, 0) == WAIT_OBJECT_0, L"\"End task\" closed Notepad");
         return 0;
     case 39: {
+        snapshotsAt39 = snapshotCount_;                 // from here to the end no step feeds snapshots of its own
         OnCommand(ID_VIEW_SPEED_HIGH);
         OnCommand(ID_OPT_ONTOP);
         HMENU view = nullptr;                               // whichever sub-menu holds the update speeds
@@ -619,6 +627,11 @@ int App::SelfTestTick() {
         return 0;
     }
     case 50: {
+        // Steps 39 to 50 span about 2.75 s at one update per second, plus the extra update that
+        // resuming from "paused" triggers.  Twice that would mean the worker captures more than once
+        // per round, which showed up as every other graph sample being 0 %.
+        const int snapshots = snapshotCount_ - snapshotsAt39;
+        note(snapshots >= 2 && snapshots <= 4, L"the worker takes one snapshot per update interval (" + std::to_wstring(snapshots) + L" in 2.75 s)");
         PROCESS_MEMORY_COUNTERS_EX memory{};
         memory.cb = sizeof(memory);
         GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&memory), sizeof(memory));

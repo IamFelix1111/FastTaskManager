@@ -57,6 +57,7 @@ public:
     int ItemCount() const { return int(items_.size()); }
     int FirstVisibleItem() const { return scroll_; }
     int VisibleItemCount() const { return VisibleItems(); }
+    int PaintedSnapshot() const { return paintedSnapshot_; }   // how fresh the last painting was (self-test)
 
     HWND hwnd = nullptr;
 
@@ -96,6 +97,7 @@ private:
     int clientHeight_ = 0;
     int wheelCarry_ = 0;              // partial notches of a high-resolution mouse wheel
     HWND scrollbar_ = nullptr;
+    int paintedSnapshot_ = 0;         // app_.snapshotCount_ when the page was last painted
     HDC memoryDc_ = nullptr;
     HBITMAP bitmap_ = nullptr;
     int bitmapWidth_ = 0, bitmapHeight_ = 0;

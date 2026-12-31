@@ -435,4 +435,5 @@ void PerfTab::Paint(HDC dc, const RECT& rc) {
 
     SelectObject(mem, oldFont);
     BitBlt(dc, 0, 0, rc.right, rc.bottom, mem, 0, 0, SRCCOPY);
+    paintedSnapshot_ = app_.snapshotCount_;
 }
