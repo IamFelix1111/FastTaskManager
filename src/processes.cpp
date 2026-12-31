@@ -139,15 +139,16 @@ LRESULT OnProcCustomDraw(App& app, NMLVCUSTOMDRAW* cd) {
     switch (cd->nmcd.dwDrawStage) {
     case CDDS_PREPAINT:
         return CDRF_NOTIFYITEMDRAW;
-    case CDDS_ITEMPREPAINT:
-        return CDRF_NOTIFYSUBITEMDRAW;
-    case CDDS_ITEMPREPAINT | CDDS_SUBITEM: {
+    case CDDS_ITEMPREPAINT: {
+        // The whole row in one pass.  Group header rows get their cells painted here too:
+        // skipping their subitems left the row blank once every cell became custom-drawn.
         const int row = int(cd->nmcd.dwItemSpec);
         if (row < 0 || row >= int(app.rows.size())) return CDRF_DODEFAULT;
-        const ProcListRow& r = app.rows[row];
-        if (r.kind == ProcRowHeader) return CDRF_SKIPDEFAULT;      // header rows have no other cells
-        if (cd->iSubItem == 0) DrawNameCell(app, cd->nmcd.hdc, row);
-        else DrawProcCell(app, cd->nmcd.hdc, row, cd->iSubItem);
+        const int columns = Header_GetItemCount(ListView_GetHeader(app.hwndProc));
+        for (int col = 0; col < columns; ++col) {
+            if (col == 0) DrawNameCell(app, cd->nmcd.hdc, row);
+            else DrawProcCell(app, cd->nmcd.hdc, row, col);
+        }
         return CDRF_SKIPDEFAULT;
     }
     default:
@@ -300,6 +301,7 @@ void App::UpdateProcessList() {
     BuildProcessRows();
 
     const int count = int(rows.size());
+    ListView_SetItemState(hwndProc, -1, 0, LVIS_SELECTED | LVIS_FOCUSED);   // the control scrolls its selected item into view when the count changes; the selection is restored right after
     SendMessageW(hwndProc, LVM_SETITEMCOUNT, WPARAM(count), LPARAM(LVSICF_NOINVALIDATEALL | (count == oldCount ? LVSICF_NOSCROLL : 0)));
     if (!selectedKeys.empty()) {
         ListView_SetItemState(hwndProc, -1, 0, LVIS_SELECTED | LVIS_FOCUSED);

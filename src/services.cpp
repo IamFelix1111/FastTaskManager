@@ -90,6 +90,7 @@ void App::UpdateServiceList() {
     serviceKeys_.resize(count);                // the service of each row as it is shown now
     for (int i = 0; i < count; ++i) serviceKeys_[i] = services[serviceRows[i]].name;
 
+    ListView_SetItemState(hwndServices, -1, 0, LVIS_SELECTED | LVIS_FOCUSED);  // the control scrolls its selected item into view when the count changes; restored after
     SendMessageW(hwndServices, LVM_SETITEMCOUNT, WPARAM(count), LPARAM(LVSICF_NOINVALIDATEALL | (count == oldCount ? LVSICF_NOSCROLL : 0)));
     ListView_SetItemState(hwndServices, -1, 0, LVIS_SELECTED | LVIS_FOCUSED);
     int focusIndex = -1;

@@ -827,7 +827,12 @@ LRESULT App::HandleMessage(UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
     }
     case WM_ERASEBKGND:
-        return 1;                       // everything is painted in WM_PAINT; no flicker while values change
+        if (hwndTabs) {                 // the strip is painted here and now: its own WM_PAINT can arrive late after a restore
+            RECT rc{};
+            GetClientRect(hwndTabs, &rc);
+            PaintStripContent(reinterpret_cast<HDC>(wp), rc);
+        }
+        return 1;                       // the rest is painted in WM_PAINT; no flicker while values change
     case WM_PAINT: {
         PAINTSTRUCT ps;
         HDC dc = BeginPaint(hwnd, &ps);

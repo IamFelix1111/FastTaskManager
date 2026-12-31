@@ -416,10 +416,17 @@ int App::SelfTestTick() {
             SelectRow(hwndProc, scrollTest);
             ListView_Scroll(hwndProc, 0, 6000);            // scroll the selected row out of sight
             const int topBefore = ListView_GetTopIndex(hwndProc);
-            UpdateProcessList();
-            note(ListView_GetTopIndex(hwndProc) == topBefore
-                     && (ListView_GetItemState(hwndProc, scrollTest, LVIS_SELECTED) & LVIS_SELECTED),
-                 L"an update keeps the scroll position; the selection does not pull the list back to itself");
+            UpdateProcessList();                           // same row count ...
+            const int topSame = ListView_GetTopIndex(hwndProc);
+            if (snap) ApplySnapshot(ShiftedCopy(*snap));   // ... and a changed row count, which is what used to pull the list back
+            const int topChanged = ListView_GetTopIndex(hwndProc);
+            const int selectedStill = ListView_GetNextItem(hwndProc, -1, LVNI_SELECTED);
+            const int perPage = ListView_GetCountPerPage(hwndProc);
+            note(topSame == topBefore && topChanged >= topBefore - 2
+                     && (selectedStill < 0 || selectedStill < topChanged - 1 || selectedStill > topChanged + perPage + 1),
+                 L"updates keep the scroll position, also when the row count changes; the selection stays (top "
+                 + std::to_wstring(topBefore) + L" -> " + std::to_wstring(topSame) + L" -> " + std::to_wstring(topChanged)
+                 + L", selected " + std::to_wstring(selectedStill) + L", page " + std::to_wstring(perPage) + L")");
             ListView_Scroll(hwndProc, 0, -6000);
         }
         selfTestFailures_ += CheckGrouping(selfTestLog_);

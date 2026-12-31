@@ -84,6 +84,7 @@ void App::UpdateDetailList() {
     detailKeys_.resize(count);                 // the keys of the rows as they are shown now
     for (int i = 0; i < count; ++i) detailKeys_[i] = snap->procs[detailRows[i]].key;
 
+    ListView_SetItemState(hwndDetails, -1, 0, LVIS_SELECTED | LVIS_FOCUSED);   // the control scrolls its selected item into view when the count changes; restored after
     SendMessageW(hwndDetails, LVM_SETITEMCOUNT, WPARAM(count), LPARAM(LVSICF_NOINVALIDATEALL | (count == oldCount ? LVSICF_NOSCROLL : 0)));
     ListView_SetItemState(hwndDetails, -1, 0, LVIS_SELECTED | LVIS_FOCUSED);
     int focusIndex = -1, reveal = -1;
