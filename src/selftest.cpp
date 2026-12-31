@@ -327,6 +327,20 @@ int App::SelfTestTick() {
     case 13:
         note(snap && ListView_GetItemCount(hwndDetails) == int(snap->procs.size()), L"Details lists every process instance");
         note(CaptureToPng(hwnd, dir + L"details.png"), L"captured details.png");
+        if (snap && !detailRows.empty()) {
+            const auto sortedMatches = [&](bool ascending) {
+                for (int i = 1; i < int(detailRows.size()); ++i) {
+                    const int c = CompareStringOrdinal(snap->procs[detailRows[i - 1]].name.c_str(), -1, snap->procs[detailRows[i]].name.c_str(), -1, TRUE);
+                    if (ascending ? c > 2 : c < 2) return false;      // ascending wants <=, descending >=
+                }
+                return true;
+            };
+            ClickHeaderColumn(hwndDetails, 0);                 // Name is the default column, so the first click reverses it
+            const bool firstPass = sortedMatches(detailSortAsc);
+            ClickHeaderColumn(hwndDetails, 0);
+            const bool secondPass = sortedMatches(detailSortAsc);
+            note(firstPass && secondPass, L"clicking the Name header sorts the Details list by name and reverses it on the next click");
+        }
         return 0;
     case 14:
         ShowTab(Tab::Performance);

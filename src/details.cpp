@@ -67,6 +67,7 @@ void App::UpdateDetailList() {
         const ProcRow& pb = snap->procs[b];
         int r = 0;
         switch (detailSortCol) {
+        case 0: r = CompareStringOrdinal(pa.name.c_str(), -1, pb.name.c_str(), -1, TRUE) - 2; break;
         case 1: r = (pa.key.pid > pb.key.pid) - (pa.key.pid < pb.key.pid); break;
         case 2: r = int(pa.suspended) - int(pb.suspended); break;
         case 3: r = CompareStringOrdinal(userOf(pa).c_str(), -1, userOf(pb).c_str(), -1, TRUE) - 2; break;
