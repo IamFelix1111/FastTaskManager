@@ -109,6 +109,32 @@ void DrawNameCell(App& app, HDC dc, int row) {
     SelectObject(dc, old);
 }
 
+// One pass per cell: background then text.  The control draws nothing for a skipped subitem,
+// so nothing can flash between an erase and a text draw (the white flicker the other columns had).
+void DrawProcCell(App& app, HDC dc, int row, int col) {
+    const HWND list = app.hwndProc;
+    RECT cell{};
+    if (!ListView_GetSubItemRect(list, row, col, LVIR_BOUNDS, &cell)) return;
+    const UINT state = ListView_GetItemState(list, row, LVIS_SELECTED);
+    const bool selected = (state & LVIS_SELECTED) != 0;
+    DrawCellBackground(app, dc, cell, selected);
+
+    const ProcListRow& r = app.rows[row];
+    COLORREF color = GetSysColor(COLOR_WINDOWTEXT);
+    if (selected) color = SelectedTextColor(app);
+    else if (r.kind == ProcRowGroup && app.expanded.count(app.groups[r.group].key)) color = GetSysColor(COLOR_GRAYTEXT);
+
+    const std::wstring text = app.ProcCellText(row, col);
+    if (text.empty()) return;
+    const HGDIOBJ old = SelectObject(dc, app.font ? app.font : GetStockObject(DEFAULT_GUI_FONT));
+    SetBkMode(dc, TRANSPARENT);
+    SetTextColor(dc, color);
+    RECT textRect{ cell.left + app.Scale(6), cell.top, cell.right - app.Scale(6), cell.bottom };
+    const UINT format = DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX | (col >= 2 ? DT_RIGHT : DT_LEFT);
+    DrawTextW(dc, text.c_str(), -1, &textRect, format);
+    SelectObject(dc, old);
+}
+
 LRESULT OnProcCustomDraw(App& app, NMLVCUSTOMDRAW* cd) {
     switch (cd->nmcd.dwDrawStage) {
     case CDDS_PREPAINT:
@@ -119,16 +145,10 @@ LRESULT OnProcCustomDraw(App& app, NMLVCUSTOMDRAW* cd) {
         const int row = int(cd->nmcd.dwItemSpec);
         if (row < 0 || row >= int(app.rows.size())) return CDRF_DODEFAULT;
         const ProcListRow& r = app.rows[row];
-        if (cd->iSubItem == 0) {
-            DrawNameCell(app, cd->nmcd.hdc, row);
-            return CDRF_SKIPDEFAULT;
-        }
         if (r.kind == ProcRowHeader) return CDRF_SKIPDEFAULT;      // header rows have no other cells
-        if (r.kind == ProcRowGroup && app.expanded.count(app.groups[r.group].key)) {
-            cd->clrText = GetSysColor(COLOR_GRAYTEXT);
-            return CDRF_NEWFONT;
-        }
-        return CDRF_DODEFAULT;
+        if (cd->iSubItem == 0) DrawNameCell(app, cd->nmcd.hdc, row);
+        else DrawProcCell(app, cd->nmcd.hdc, row, cd->iSubItem);
+        return CDRF_SKIPDEFAULT;
     }
     default:
         return CDRF_DODEFAULT;
@@ -290,7 +310,8 @@ void App::UpdateProcessList() {
             ListView_SetItemState(hwndProc, i, LVIS_SELECTED, LVIS_SELECTED);
             if (key == focusKey) focusIndex = i;
         }
-        if (focusIndex >= 0) ListView_SetItemState(hwndProc, focusIndex, LVIS_FOCUSED, LVIS_FOCUSED);
+        if (focusIndex >= 0 && ListView_IsItemVisible(hwndProc, focusIndex))      // focusing an off-screen row would scroll the list back to it
+            ListView_SetItemState(hwndProc, focusIndex, LVIS_FOCUSED, LVIS_FOCUSED);
     }
     FitColumns();                         // a scroll bar that appeared or vanished changes the width
     if (count > 0) {                      // only the rows on screen are repainted

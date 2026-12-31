@@ -129,8 +129,7 @@ void PerfTab::OnSnapshot(const LiveSnapshot& snap) {
     }
     items_ = std::move(next);
     if (selected_ >= int(items_.size())) selected_ = int(items_.size()) - 1;
-    MakeSelectionVisible();
-    UpdateScrollbar();
+    UpdateScrollbar();              // clamps the range only: where the user scrolled stays where it is
     if (IsWindowVisible(hwnd)) InvalidateRect(hwnd, nullptr, FALSE);
 }
 

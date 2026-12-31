@@ -24,6 +24,10 @@ constexpr COLORREF kAccent = RGB(0, 120, 215);
 struct TabStripState {
     int hover = -1;
     bool tracking = false;
+    HDC mem = nullptr;                  // back buffer kept across paints
+    HBITMAP bitmap = nullptr;
+    HBITMAP oldBitmap = nullptr;        // whatever the DC had before our bitmap
+    int width = 0, height = 0;
 };
 TabStripState g_tabs;
 
@@ -61,43 +65,65 @@ int HitTestTab(HWND hwnd, int x) {
     return -1;
 }
 
-void PaintTabStrip(HWND hwnd) {
-    PAINTSTRUCT ps;
-    HDC dc = BeginPaint(hwnd, &ps);
-    RECT rc;
-    GetClientRect(hwnd, &rc);
-    HDC mem = CreateCompatibleDC(dc);
-    HBITMAP bitmap = CreateCompatibleBitmap(dc, (std::max)(1L, rc.right), (std::max)(1L, rc.bottom));
-    const HGDIOBJ oldBitmap = SelectObject(mem, bitmap);
-    FillRect(mem, &rc, GetSysColorBrush(COLOR_BTNFACE));
+// The strip content, drawn onto any DC.  Used by the double-buffered paint below and by WM_PRINT.
+void PaintStripContent(HDC dc, const RECT& rc) {
+    FillRect(dc, &rc, GetSysColorBrush(COLOR_BTNFACE));
 
     App& app = App::Get();
-    const HGDIOBJ oldFont = SelectObject(mem, app.font ? app.font : GetStockObject(DEFAULT_GUI_FONT));
-    SetBkMode(mem, TRANSPARENT);
+    const HGDIOBJ oldFont = SelectObject(dc, app.font ? app.font : GetStockObject(DEFAULT_GUI_FONT));
+    SetBkMode(dc, TRANSPARENT);
     RECT rects[int(Tab::Count)];
-    MeasureTabs(mem, rects);
+    MeasureTabs(dc, rects);
     for (int i = 0; i < int(Tab::Count); ++i) {
         const bool selected = i == int(app.tab);
         if (selected || i == g_tabs.hover) {
             HBRUSH brush = CreateSolidBrush(selected ? RGB(229, 229, 229) : RGB(238, 238, 238));
-            FillRect(mem, &rects[i], brush);
+            FillRect(dc, &rects[i], brush);
             DeleteObject(brush);
         }
-        SetTextColor(mem, selected || i == g_tabs.hover ? GetSysColor(COLOR_WINDOWTEXT) : RGB(50, 50, 50));
+        SetTextColor(dc, selected || i == g_tabs.hover ? GetSysColor(COLOR_WINDOWTEXT) : RGB(50, 50, 50));
         RECT text = rects[i];
-        DrawTextW(mem, Tr(TabTitle(i)), -1, &text, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+        DrawTextW(dc, Tr(TabTitle(i)), -1, &text, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
         if (selected) {
             RECT line{ rects[i].left + app.Scale(10), rc.bottom - app.Scale(3), rects[i].right - app.Scale(10), rc.bottom };
             HBRUSH brush = CreateSolidBrush(kAccent);
-            FillRect(mem, &line, brush);
+            FillRect(dc, &line, brush);
             DeleteObject(brush);
         }
     }
-    BitBlt(dc, 0, 0, rc.right, rc.bottom, mem, 0, 0, SRCCOPY);
-    SelectObject(mem, oldFont);
-    SelectObject(mem, oldBitmap);
-    DeleteObject(bitmap);
-    DeleteDC(mem);
+    SelectObject(dc, oldFont);
+}
+
+void PaintTabStrip(HWND hwnd) {
+    PAINTSTRUCT ps;
+    HDC dc = BeginPaint(hwnd, &ps);
+    RECT rc{};
+    GetClientRect(hwnd, &rc);
+    const int width = (std::max)(1L, rc.right), height = (std::max)(1L, rc.bottom);
+
+    // The back buffer lives as long as the window: a paint never depends on a fresh
+    // CreateCompatibleBitmap succeeding, so the strip cannot come out blank.
+    if (!g_tabs.mem) {
+        g_tabs.mem = CreateCompatibleDC(dc);
+        g_tabs.bitmap = CreateCompatibleBitmap(dc, width, height);
+        g_tabs.oldBitmap = g_tabs.bitmap ? static_cast<HBITMAP>(SelectObject(g_tabs.mem, g_tabs.bitmap)) : nullptr;
+        g_tabs.width = width;
+        g_tabs.height = height;
+    } else if (g_tabs.width != width || g_tabs.height != height) {
+        SelectObject(g_tabs.mem, g_tabs.oldBitmap);
+        DeleteObject(g_tabs.bitmap);
+        g_tabs.bitmap = CreateCompatibleBitmap(dc, width, height);
+        g_tabs.oldBitmap = g_tabs.bitmap ? static_cast<HBITMAP>(SelectObject(g_tabs.mem, g_tabs.bitmap)) : nullptr;
+        g_tabs.width = width;
+        g_tabs.height = height;
+    }
+
+    if (g_tabs.bitmap) {
+        PaintStripContent(g_tabs.mem, rc);
+        BitBlt(dc, 0, 0, rc.right, rc.bottom, g_tabs.mem, 0, 0, SRCCOPY);
+    } else {
+        PaintStripContent(dc, rc);      // fallback: straight to the window, still complete
+    }
     EndPaint(hwnd, &ps);
 }
 
@@ -108,6 +134,22 @@ LRESULT CALLBACK TabStripProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
     case WM_ERASEBKGND:
         return 1;
+    case WM_PRINTCLIENT: {                    // PrintWindow captures the strip through this path
+        RECT rc{};
+        GetClientRect(hwnd, &rc);
+        PaintStripContent(reinterpret_cast<HDC>(wp), rc);
+        return 0;
+    }
+    case WM_NCDESTROY:
+        if (g_tabs.mem) {
+            SelectObject(g_tabs.mem, g_tabs.oldBitmap);
+            DeleteObject(g_tabs.bitmap);
+            DeleteDC(g_tabs.mem);
+            g_tabs.mem = nullptr;
+            g_tabs.bitmap = nullptr;
+            g_tabs.oldBitmap = nullptr;
+        }
+        return 0;
     case WM_MOUSEMOVE:
     case WM_LBUTTONUP: {
         const int index = HitTestTab(hwnd, GET_X_LPARAM(lp));
@@ -932,6 +974,7 @@ int App::Run(HINSTANCE instance, int, const LaunchOptions& launch) {
     RegisterClassExW(&wc);
 
     WNDCLASSEXW tabs = wc;
+    tabs.style |= CS_HREDRAW | CS_VREDRAW;      // the strip repaints fully when the frame resizes
     tabs.lpfnWndProc = TabStripProc;
     tabs.hIcon = nullptr;
     tabs.hIconSm = nullptr;
@@ -972,9 +1015,10 @@ int App::Run(HINSTANCE instance, int, const LaunchOptions& launch) {
           : startTab >= 0 && startTab < int(Tab::Count) ? Tab(startTab) : Tab::Processes;
     Layout();
     ShowTab(tab);
-    if (alwaysOnTop) SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
 
     ShowWindow(hwnd, !options.selfTestDir.empty() ? SW_SHOWNORMAL : startMaximized ? SW_SHOWMAXIMIZED : options.showCmd);
+    if (alwaysOnTop) SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);   // after the first show, so it sticks
+    Trace(L"start always-on-top=" + std::wstring(GetWindowLongW(hwnd, GWL_EXSTYLE) & WS_EX_TOPMOST ? L"yes" : L"no"));
     UpdateWindow(hwnd);
     SetFocus(TabWindow(tab));
     firstFrameMs_ = MillisSinceStart();

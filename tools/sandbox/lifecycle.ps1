@@ -30,5 +30,14 @@ if (Test-Path "$Out\trace-third.txt") {
     $lines += Get-Content "$Out\trace-third.txt" | Where-Object { $_ -match 'settings loaded|WM_DESTROY' } | ForEach-Object { "third start: $($_.Trim())" }
 } else { $lines += "third start: no trace written" }
 
+# 4. a saved "Always on top" is applied at start-up (trace line 'start always-on-top=...')
+New-Item -Path 'HKCU:\Software\FastTaskManager' -Force | Out-Null
+New-ItemProperty -Path 'HKCU:\Software\FastTaskManager' -Name AlwaysOnTop -Value 1 -PropertyType DWord -Force | Out-Null
+$fourth = Start-Process -FilePath $App -ArgumentList '--trace',"$Out\trace-top.txt",'--exit-after','5000' -PassThru
+$fourth.WaitForExit(15000) | Out-Null
+if (Test-Path "$Out\trace-top.txt") {
+    $lines += Get-Content "$Out\trace-top.txt" | Where-Object { $_ -match 'start always-on-top|window shown' } | ForEach-Object { "topmost run: $($_.Trim())" }
+} else { $lines += "topmost run: no trace written" }
+
 Remove-Item -Path 'HKCU:\Software\FastTaskManager' -Recurse -ErrorAction SilentlyContinue
 $lines | ForEach-Object { "log: $_" }

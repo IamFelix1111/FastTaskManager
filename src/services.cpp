@@ -98,7 +98,8 @@ void App::UpdateServiceList() {
         ListView_SetItemState(hwndServices, i, LVIS_SELECTED, LVIS_SELECTED);
         if (!focusKey.empty() && serviceKeys_[i] == focusKey) focusIndex = i;
     }
-    if (focusIndex >= 0) ListView_SetItemState(hwndServices, focusIndex, LVIS_FOCUSED, LVIS_FOCUSED);
+    if (focusIndex >= 0 && ListView_IsItemVisible(hwndServices, focusIndex))      // off-screen focus would scroll back
+        ListView_SetItemState(hwndServices, focusIndex, LVIS_FOCUSED, LVIS_FOCUSED);
     if (selectServicesPid_) {                 // came from "Go to service(s)"
         int reveal = -1;
         for (int i = 0; i < count; ++i) {

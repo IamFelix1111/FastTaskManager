@@ -342,6 +342,11 @@ int App::SelfTestTick() {
             SendMessageW(perf->hwnd, WM_VSCROLL, MAKEWPARAM(SB_THUMBPOSITION, 0), 0);
             note(first == 1 && perf->FirstVisibleItem() == 0,
                  L"the device list on the left scrolls by wheel and scroll bar (" + std::to_wstring(items) + L" devices, " + std::to_wstring(visible) + L" fit)");
+            SendMessageW(perf->hwnd, WM_VSCROLL, MAKEWPARAM(SB_THUMBPOSITION, items - visible), 0);
+            const int bottom = perf->FirstVisibleItem();
+            if (snap) ApplySnapshot(ShiftedCopy(*snap));   // a new snapshot must not scroll back to the selection
+            note(perf->FirstVisibleItem() == bottom, L"a snapshot keeps the device list scrolled where it was");
+            SendMessageW(perf->hwnd, WM_VSCROLL, MAKEWPARAM(SB_THUMBPOSITION, 0), 0);
         } else {
             note(items > 0, L"all " + std::to_wstring(items) + L" devices fit into the list on the left, nothing to scroll");
         }
@@ -388,6 +393,21 @@ int App::SelfTestTick() {
         note(captureMs < 50.0, L"a snapshot costs less than 50 ms");
         note(updateMs < 4.0, L"updating the list costs less than 4 ms");
         note(refreshMs < 50.0, L"a full refresh with repaint stays far below the update interval");
+        const auto firstSelectable = [&] {
+            for (int i = 0; i < int(rows.size()); ++i) if (rows[i].kind != ProcRowHeader) return i;
+            return -1;
+        };
+        const int scrollTest = firstSelectable();
+        if (scrollTest >= 0) {
+            SelectRow(hwndProc, scrollTest);
+            ListView_Scroll(hwndProc, 0, 6000);            // scroll the selected row out of sight
+            const int topBefore = ListView_GetTopIndex(hwndProc);
+            UpdateProcessList();
+            note(ListView_GetTopIndex(hwndProc) == topBefore
+                     && (ListView_GetItemState(hwndProc, scrollTest, LVIS_SELECTED) & LVIS_SELECTED),
+                 L"an update keeps the scroll position; the selection does not pull the list back to itself");
+            ListView_Scroll(hwndProc, 0, -6000);
+        }
         selfTestFailures_ += CheckGrouping(selfTestLog_);
         return 0;
     }

@@ -97,7 +97,7 @@ void App::UpdateDetailList() {
         ListView_SetItemState(hwndDetails, reveal, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
         ListView_EnsureVisible(hwndDetails, reveal, FALSE);
         selectDetailsPid_ = 0;
-    } else if (focusIndex >= 0) {
+    } else if (focusIndex >= 0 && ListView_IsItemVisible(hwndDetails, focusIndex)) {   // off-screen focus would scroll back
         ListView_SetItemState(hwndDetails, focusIndex, LVIS_FOCUSED, LVIS_FOCUSED);
     }
     FitColumns();                         // a scroll bar that appeared or vanished changes the width
