@@ -185,6 +185,46 @@ int PerfTab::ItemAt(int y) const {
     return index < int(items_.size()) ? index : -1;
 }
 
+bool PerfTab::StatHitRect(int index, RECT* rc) const {
+    if (index < 0 || index >= int(statHits_.size()) || !rc) return false;
+    *rc = statHits_[index].rect;
+    return true;
+}
+
+const std::wstring& PerfTab::StatHitText(int index) const {
+    static const std::wstring empty;
+    return index >= 0 && index < int(statHits_.size()) ? statHits_[index].value : empty;
+}
+
+bool PerfTab::CopyStatValue(const std::wstring& text) {
+    if (!OpenClipboard(hwnd)) return false;
+    const HGLOBAL block = GlobalAlloc(GMEM_MOVEABLE, (text.size() + 1) * sizeof(wchar_t));
+    bool ok = false;
+    if (block) {
+        if (wchar_t* chars = static_cast<wchar_t*>(GlobalLock(block))) {
+            wcscpy_s(chars, text.size() + 1, text.c_str());
+            GlobalUnlock(block);
+            ok = SetClipboardData(CF_UNICODETEXT, block) != nullptr;   // the clipboard owns the block on success
+        }
+    }
+    if (!ok && block) GlobalFree(block);
+    CloseClipboard();
+    return ok;
+}
+
+bool PerfTab::CopyStatAt(POINT pt) {
+    for (size_t i = 0; i < statHits_.size(); ++i) {
+        if (!PtInRect(&statHits_[i].rect, pt)) continue;
+        if (CopyStatValue(statHits_[i].value)) {
+            copiedStatIndex_ = int(i);
+            SetTimer(hwnd, kCopyFlashTimer, 500, nullptr);      // the flash fades out by itself
+            InvalidateRect(hwnd, nullptr, FALSE);
+        }
+        return true;        // the click was on a value, copied or not: never a device selection
+    }
+    return false;
+}
+
 LRESULT PerfTab::HandleMessage(UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
     case WM_ERASEBKGND:
@@ -220,16 +260,35 @@ LRESULT PerfTab::HandleMessage(UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
     }
     case WM_LBUTTONDOWN: {
+        const POINT pt{ GET_X_LPARAM(lp), GET_Y_LPARAM(lp) };
+        if (CopyStatAt(pt)) return 0;               // clicking a value (an address, a figure) copies it
         // Only the list on the left is a click target: the graph and figures on the right must not
         // switch the selected device (the y position alone would land on one).
-        if (GET_X_LPARAM(lp) >= app_.Scale(210)) return 0;
-        const int index = ItemAt(GET_Y_LPARAM(lp));
+        if (pt.x >= app_.Scale(210)) return 0;
+        const int index = ItemAt(pt.y);
         if (index >= 0 && index != selected_) {
             selected_ = index;
+            copiedStatIndex_ = -1;
             SetFocus(hwnd);
             InvalidateRect(hwnd, nullptr, FALSE);
         }
         return 0;
+    }
+    case WM_TIMER:
+        if (wp == kCopyFlashTimer) {
+            KillTimer(hwnd, kCopyFlashTimer);
+            copiedStatIndex_ = -1;
+            InvalidateRect(hwnd, nullptr, FALSE);
+        }
+        return 0;
+    case WM_SETCURSOR: {                           // a hand over the values, the arrow everywhere else
+        if (LOWORD(lp) != HTCLIENT) break;
+        const DWORD pos = GetMessagePos();
+        POINT pt{ GET_X_LPARAM(pos), GET_Y_LPARAM(pos) };
+        ScreenToClient(hwnd, &pt);
+        for (const auto& hit : statHits_)
+            if (PtInRect(&hit.rect, pt)) { SetCursor(LoadCursorW(nullptr, IDC_HAND)); return TRUE; }
+        break;
     }
     case WM_KEYDOWN: {
         int step = 0;
@@ -348,6 +407,7 @@ void PerfTab::StatsFor(const Series& series, const SysLive& sys, float& scale, s
 }
 
 void PerfTab::Paint(HDC dc, const RECT& rc) {
+    statHits_.clear();                              // refilled below, while the values are laid out
     EnsureBitmap(dc, rc.right, rc.bottom);
     HDC mem = memoryDc_;
     const HFONT font = UiFont(app_);
@@ -428,10 +488,16 @@ void PerfTab::Paint(HDC dc, const RECT& rc) {
             const int top = textY + line * lineHeight, cx = x0 + column * columnWidth;
             RECT label{ cx, top, cx + labelWidth, top + lineHeight };
             RECT value{ label.right, top, label.right + valueWidth, top + lineHeight };
+            if (int(i) == copiedStatIndex_) {        // the flash that says "copied"
+                HBRUSH brush = CreateSolidBrush(RGB(204, 232, 255));
+                FillRect(mem, &value, brush);
+                DeleteObject(brush);
+            }
             SetTextColor(mem, RGB(96, 96, 96));
             DrawTextW(mem, Tr(stats[i].label), -1, &label, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
             SetTextColor(mem, GetSysColor(COLOR_WINDOWTEXT));
             DrawTextW(mem, stats[i].value.c_str(), -1, &value, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
+            statHits_.push_back({ value, stats[i].value });
         }
     }
 

@@ -383,6 +383,28 @@ int App::SelfTestTick() {
         note(perf && perf->PaintedSnapshot() > paintedAt14 && snapshotCount_ > snapshotsAt14 && perf->PaintedSnapshot() >= snapshotCount_ - 1,
              L"every new snapshot repaints the visible Performance page (painted " + std::to_wstring(perf ? perf->PaintedSnapshot() : 0)
              + L" of " + std::to_wstring(snapshotCount_) + L" snapshots)");
+        if (perf && perf->StatHitCount() > 0) {                 // clicking a value copies it to the clipboard
+            int hit = -1;
+            for (int i = 0; i < perf->StatHitCount() && hit < 0; ++i)
+                if (!perf->StatHitText(i).empty()) hit = i;
+            RECT rc{};
+            if (hit >= 0 && perf->StatHitRect(hit, &rc)) {
+                const int was = perf->SelectedItem();
+                SendMessageW(perf->hwnd, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM((rc.left + rc.right) / 2, (rc.top + rc.bottom) / 2));
+                std::wstring clipboardText;
+                if (OpenClipboard(hwnd)) {
+                    if (const HANDLE data = GetClipboardData(CF_UNICODETEXT)) {
+                        if (const wchar_t* chars = static_cast<const wchar_t*>(GlobalLock(data))) {
+                            clipboardText = chars;
+                            GlobalUnlock(data);
+                        }
+                    }
+                    CloseClipboard();
+                }
+                note(clipboardText == perf->StatHitText(hit) && perf->SelectedItem() == was,
+                     L"clicking a value on the right copies it to the clipboard and leaves the selected device alone");
+            }
+        }
         return 0;
     case 19:
         ShowTab(Tab::Services);

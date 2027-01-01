@@ -59,6 +59,9 @@ public:
     int VisibleItemCount() const { return VisibleItems(); }
     int PaintedSnapshot() const { return paintedSnapshot_; }   // how fresh the last painting was (self-test)
     int SelectedItem() const { return selected_; }
+    int StatHitCount() const { return int(statHits_.size()); }        // the values shown on the right (self-test)
+    bool StatHitRect(int index, RECT* rc) const;
+    const std::wstring& StatHitText(int index) const;
 
     HWND hwnd = nullptr;
 
@@ -82,6 +85,10 @@ private:
         if (memoryDc_) { DeleteDC(memoryDc_); memoryDc_ = nullptr; }
     }
     void StatsFor(const Series& series, const SysLive& sys, float& scale, std::wstring& headline, std::vector<Stat>& stats) const;
+    bool CopyStatAt(POINT pt);         // a click on a value copies it
+    bool CopyStatValue(const std::wstring& text);
+    struct StatHit { RECT rect; std::wstring value; };
+    static constexpr UINT kCopyFlashTimer = 2;
     int ItemAt(int y) const;
     int ItemHeight() const { return app_.Scale(78); }
     int VisibleItems() const;         // whole items that fit into the list on the left
@@ -99,6 +106,8 @@ private:
     int wheelCarry_ = 0;              // partial notches of a high-resolution mouse wheel
     HWND scrollbar_ = nullptr;
     int paintedSnapshot_ = 0;         // app_.snapshotCount_ when the page was last painted
+    std::vector<StatHit> statHits_;   // where the values on the right were last painted
+    int copiedStatIndex_ = -1;        // the value a click just copied, flashed until the timer ends
     HDC memoryDc_ = nullptr;
     HBITMAP bitmap_ = nullptr;
     int bitmapWidth_ = 0, bitmapHeight_ = 0;
