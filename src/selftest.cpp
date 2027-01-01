@@ -319,6 +319,7 @@ int App::SelfTestTick() {
         info(util::Format(L"icons/descriptions loaded for {0} of {1} images ({2} have an icon); user names known for {3} processes",
                           std::to_wstring(loaded), std::to_wstring(pathMeta.size()), std::to_wstring(icons), std::to_wstring(users)));
         note(CaptureToPng(hwnd, dir + L"processes.png"), L"captured processes.png");
+        note(hwndEndTask && IsWindowVisible(hwndEndTask), L"the Processes page shows the End task button in the bottom right corner");
         return 0;
     }
     case 10:
@@ -521,6 +522,7 @@ int App::SelfTestTick() {
         int detail = ListView_GetNextItem(hwndDetails, -1, LVNI_SELECTED);
         note(tab == Tab::Details && detail >= 0 && detailRows[detail] < int(snap->procs.size()) && snap->procs[detailRows[detail]].key.pid == pid,
              L"\"Go to details\" opens the Details tab with that process selected");
+        note(!IsWindowVisible(hwndEndTask), L"the End task button is hidden on the other pages");
         ShowTab(Tab::Processes);
         SelectRow(hwndProc, serviceRow);
         OnCommand(ID_CTX_GO_SERVICES);
@@ -553,13 +555,13 @@ int App::SelfTestTick() {
     }
     case 35: {
         note(selfTestProc_ && GetPriorityClass(selfTestProc_) == NORMAL_PRIORITY_CLASS, L"the priority class is back to Normal");
-        OnCommand(ID_CTX_END_TASK);                        // Notepad owns a window, so it is asked to close
+        SendMessageW(hwndEndTask, BM_CLICK, 0, 0);         // Notepad owns a window, so it is asked to close
         return 0;
     }
     case 36: case 37:
         return 0;                                           // time for WM_CLOSE to do its work
     case 38:
-        note(selfTestProc_ && WaitForSingleObject(selfTestProc_, 0) == WAIT_OBJECT_0, L"\"End task\" closed Notepad");
+        note(selfTestProc_ && WaitForSingleObject(selfTestProc_, 0) == WAIT_OBJECT_0, L"the End task button closed Notepad");
         return 0;
     case 39: {
         snapshotsAt39 = snapshotCount_;                 // from here to the end no step feeds snapshots of its own
@@ -600,6 +602,7 @@ int App::SelfTestTick() {
     }
     case 41: {
         SelectRow(hwndProc, -1);
+        note(!IsWindowEnabled(hwndEndTask), L"the End task button is disabled while nothing is selected");
         const auto nextSelectable = [&](int from, int dir) {
             for (int i = from + dir; i >= 0 && i < int(rows.size()); i += dir) if (rows[i].kind != ProcRowHeader) return i;
             return -1;
@@ -619,6 +622,7 @@ int App::SelfTestTick() {
         const int top = ListView_GetNextItem(hwndProc, -1, LVNI_SELECTED);
         OnProcKeyDown(VK_UP);                               // nothing above the first row: the selection stays
         ok = ok && top == nextSelectable(-1, 1) && ListView_GetNextItem(hwndProc, -1, LVNI_SELECTED) == top && headersCrossed > 0;
+        note(IsWindowEnabled(hwndEndTask), L"the End task button is enabled once a row is selected");
         const bool shiftDown = GetKeyState(VK_SHIFT) < 0;   // then the keys extend the selection instead, which cannot be simulated here
         note(ok || shiftDown, L"the arrow keys walk the whole list down and up, skipping the group headers (" + std::to_wstring(headersCrossed)
              + L" headers crossed" + (shiftDown ? L"; Shift is down in this session, check skipped" : L"") + L")");

@@ -411,6 +411,10 @@ void App::ScheduleRebuild() {
     SetTimer(hwnd, TIMER_REBUILD, 60, nullptr);
 }
 
+void App::UpdateEndTaskState() {
+    if (hwndEndTask) EnableWindow(hwndEndTask, hwndProc ? ListView_GetSelectedCount(hwndProc) > 0 : FALSE);
+}
+
 void App::InvalidateFooter() {
     RECT rc{};
     GetClientRect(hwnd, &rc);
@@ -429,7 +433,7 @@ void App::RecreateFont() {
     // Same face and size the system uses for dialogs and common controls, scaled for the window's DPI.
     font = CreateFontW(-MulDiv(9, int(dpi), 72), 0, 0, 0, FW_NORMAL, FALSE, FALSE, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
                        CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, face);
-    for (HWND child : { hwndTabs, hwndProc, hwndDetails, hwndServices })
+    for (HWND child : { hwndTabs, hwndProc, hwndDetails, hwndServices, hwndEndTask })
         if (child) SendMessageW(child, WM_SETFONT, reinterpret_cast<WPARAM>(font), TRUE);
     if (perf) perf->UpdateFont();
 }
@@ -477,6 +481,11 @@ void App::CreateControls() {
     SetWindowSubclass(hwndServices, ListMenuSubclassProc, 3, 0);
 
     perf.reset(CreatePerfTab(*this, hwnd, inst));   // defined in performance.cpp
+
+    // Like the Vista/7 Task Manager: a button in the bottom right corner of the Processes page.
+    hwndEndTask = CreateWindowExW(0, WC_BUTTONW, Tr(Str::CtxEndTask), WS_CHILD | WS_CLIPSIBLINGS | BS_PUSHBUTTON,
+                                  0, 0, 10, 10, hwnd, reinterpret_cast<HMENU>(IDC_END_TASK), inst, nullptr);
+    UpdateEndTaskState();
 }
 
 void App::CreateMenuBar() {
@@ -544,7 +553,8 @@ void App::OnCommand(int id) {
     case ID_HELP_ABOUT: ShowAboutDialog(); break;
     case ID_ACC_NEXT_TAB: ShowTab(Tab((int(tab) + 1) % int(Tab::Count))); break;
     case ID_ACC_PREV_TAB: ShowTab(Tab((int(tab) + int(Tab::Count) - 1) % int(Tab::Count))); break;
-    case ID_ACC_END_TASK: EndSelectedTasks(false); break;
+    case ID_ACC_END_TASK:
+    case IDC_END_TASK: EndSelectedTasks(false); break;       // the button in the footer of the Processes page
     case ID_CTX_END_TASK: EndSelectedTasks(false); break;
     case ID_CTX_END_TREE: EndSelectedTasks(true); break;
     case ID_CTX_SWITCH_TO: {
@@ -620,6 +630,22 @@ void App::Layout() {
     MoveWindow(hwndServices, 0, strip, rc.right, contentHeight, TRUE);
     if (perf) perf->Resize(0, strip, rc.right, contentHeight);
 
+    if (hwndEndTask) {                 // the button sits in the footer, flush right
+        const int footerTop = (std::max)(0L, rc.bottom - Scale(kFooterHeight));
+        HDC dc = GetDC(hwnd);
+        SIZE text{};
+        const PCWSTR label = Tr(Str::CtxEndTask);
+        if (dc) {
+            const HGDIOBJ old = SelectObject(dc, font ? font : GetStockObject(DEFAULT_GUI_FONT));
+            GetTextExtentPoint32W(dc, label, lstrlenW(label), &text);
+            SelectObject(dc, old);
+            ReleaseDC(hwnd, dc);
+        }
+        const int width = (std::max)(Scale(84), int(text.cx) + Scale(34));
+        const int height = Scale(24);
+        MoveWindow(hwndEndTask, rc.right - Scale(12) - width, footerTop + (Scale(kFooterHeight) - height) / 2, width, height, TRUE);
+    }
+
     FitColumns();
     InvalidateRect(hwnd, nullptr, FALSE);
 }
@@ -669,6 +695,7 @@ void App::ShowTab(Tab t) {
     if (perf) ShowWindow(perf->hwnd, t == Tab::Performance ? SW_SHOW : SW_HIDE);
     ShowWindow(hwndDetails, t == Tab::Details ? SW_SHOW : SW_HIDE);
     ShowWindow(hwndServices, t == Tab::Services ? SW_SHOW : SW_HIDE);
+    if (hwndEndTask) ShowWindow(hwndEndTask, t == Tab::Processes ? SW_SHOW : SW_HIDE);
     if (t == Tab::Processes) UpdateProcessList();
     else if (t == Tab::Details) UpdateDetailList();
     else if (!services.empty()) UpdateServiceList();

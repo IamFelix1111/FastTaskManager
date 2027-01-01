@@ -66,6 +66,7 @@ public:
     // ---- state shared by the tab files (UI thread only) ------------------------
     HINSTANCE inst = nullptr;
     HWND hwnd = nullptr, hwndTabs = nullptr, hwndProc = nullptr, hwndDetails = nullptr, hwndServices = nullptr;
+    HWND hwndEndTask = nullptr;         // the End task button, bottom right of the Processes page
     std::unique_ptr<perf::PerfTab> perf;
     HFONT font = nullptr;
     HIMAGELIST sysIcons = nullptr;
@@ -124,6 +125,7 @@ public:
     HWND TabWindow(Tab t) const;
     int TabHitTest(int x) const;                     // index of the tab under x in the tab strip, -1 when none
     void RefreshNow();
+    void UpdateEndTaskState();           // the End task button needs a selected row
     void ScheduleRebuild();                              // coalesce meta results into one row rebuild
     void InvalidateFooter();
     void SelectDetailsByPid(ULONG_PTR pid);              // "Go to details"

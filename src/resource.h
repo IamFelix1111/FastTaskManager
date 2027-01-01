@@ -14,6 +14,7 @@
 #define IDC_STATIC              -1
 
 #define IDC_LIST                10020
+#define IDC_END_TASK            10021      // the End task button of the Processes page
 
 // ---- menu / command ids ----------------------------------------------------
 #define ID_FILE_RUN             40001

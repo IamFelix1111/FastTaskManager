@@ -315,6 +315,7 @@ void App::UpdateProcessList() {
         if (focusIndex >= 0 && ListView_IsItemVisible(hwndProc, focusIndex))      // focusing an off-screen row would scroll the list back to it
             ListView_SetItemState(hwndProc, focusIndex, LVIS_FOCUSED, LVIS_FOCUSED);
     }
+    UpdateEndTaskState();                 // the footer button needs a selected row
     FitColumns();                         // a scroll bar that appeared or vanished changes the width
     if (count > 0) {                      // only the rows on screen are repainted
         const int first = ListView_GetTopIndex(hwndProc);
@@ -440,6 +441,9 @@ LRESULT App::OnProcNotify(NMHDR* nm) {
         }
         return 0;
     }
+    case LVN_ITEMCHANGED:                 // the selection moved: the End task button follows
+        if (reinterpret_cast<NMLISTVIEW*>(nm)->uChanged & LVIF_STATE) UpdateEndTaskState();
+        return 0;
     case NM_CUSTOMDRAW:
         return OnProcCustomDraw(*this, reinterpret_cast<NMLVCUSTOMDRAW*>(nm));
     case LVN_KEYDOWN:
