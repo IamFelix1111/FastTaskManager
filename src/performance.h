@@ -58,6 +58,7 @@ public:
     int FirstVisibleItem() const { return scroll_; }
     int VisibleItemCount() const { return VisibleItems(); }
     int PaintedSnapshot() const { return paintedSnapshot_; }   // how fresh the last painting was (self-test)
+    int SelectedItem() const { return selected_; }
 
     HWND hwnd = nullptr;
 

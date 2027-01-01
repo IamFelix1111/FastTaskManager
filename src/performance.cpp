@@ -220,6 +220,9 @@ LRESULT PerfTab::HandleMessage(UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
     }
     case WM_LBUTTONDOWN: {
+        // Only the list on the left is a click target: the graph and figures on the right must not
+        // switch the selected device (the y position alone would land on one).
+        if (GET_X_LPARAM(lp) >= app_.Scale(210)) return 0;
         const int index = ItemAt(GET_Y_LPARAM(lp));
         if (index >= 0 && index != selected_) {
             selected_ = index;

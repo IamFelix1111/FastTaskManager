@@ -365,6 +365,17 @@ int App::SelfTestTick() {
         } else {
             note(items > 0, L"all " + std::to_wstring(items) + L" devices fit into the list on the left, nothing to scroll");
         }
+        if (perf && items > 0) {                        // the graph area on the right is not a click target
+            const int was = perf->SelectedItem();
+            RECT prc{};
+            GetClientRect(perf->hwnd, &prc);
+            const int rowY = Scale(6) + Scale(78) / 2;  // the middle of the first device
+            SendMessageW(perf->hwnd, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM((prc.right + Scale(210)) / 2, rowY));
+            const bool rightInert = perf->SelectedItem() == was;
+            SendMessageW(perf->hwnd, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(Scale(100), Scale(6) + Scale(78) + Scale(78) / 2));
+            const bool leftSelects = perf->SelectedItem() == (items > 1 ? 1 : 0);
+            note(rightInert && leftSelects, L"clicking the graph area does not change the selected device; clicking a device on the left does");
+        }
         return 0;
     }
     case 18:
