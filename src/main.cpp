@@ -641,7 +641,7 @@ void App::Layout() {
             SelectObject(dc, old);
             ReleaseDC(hwnd, dc);
         }
-        const int width = (std::max)(Scale(84), int(text.cx) + Scale(34));
+        const int width = (std::max)(Scale(70), int(text.cx) + Scale(20));
         const int height = Scale(24);
         MoveWindow(hwndEndTask, rc.right - Scale(12) - width, footerTop + (Scale(kFooterHeight) - height) / 2, width, height, TRUE);
     }
