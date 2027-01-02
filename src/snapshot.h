@@ -71,6 +71,7 @@ struct SysLive {
     unsigned long long physTotal = 0, physAvail = 0;
     unsigned long long commit = 0, commitLimit = 0, cached = 0, pagedPool = 0, nonPagedPool = 0;
     double mhz = 0.0;             // average current CPU clock, 0 when unknown
+    std::vector<double> coreCpu;   // utilization 0..1 of each logical processor, in order
     unsigned long long processCount = 0, threadCount = 0, handleCount = 0;
     std::vector<DiskLive> disks;
     std::vector<NetLive> nets;
@@ -131,6 +132,8 @@ private:
     LONGLONG qpf_ = 1;
     bool haveSysPrev_ = false;
     ULONGLONG prevSysIdle_ = 0, prevSysTotal_ = 0;
+    struct CoreSample { ULONGLONG idle, total; };
+    std::vector<CoreSample> corePrev_;   // per logical processor, for the delta
     std::vector<DiskDev> disks_;
     std::vector<NetDev> nets_;
     LONGLONG netsInitQpc_ = 0;    // when the adapter list was last rebuilt

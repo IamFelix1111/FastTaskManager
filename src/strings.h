@@ -97,6 +97,9 @@
     X(PerfHandles,            L"Handles",                                    L"句柄")                \
     X(PerfUptime,             L"Up time",                                    L"正常运行时间")        \
     X(PerfLogical,            L"Logical processors",                         L"逻辑处理器")          \
+    X(GraphChange             , L"Change graph &to",                            L"将图形更改为(&T)")          \
+    X(GraphOverall            , L"Overall utilization",                         L"总体利用率")          \
+    X(GraphPerCore            , L"Logical processors",                          L"逻辑处理器")          \
     X(PerfInUse,              L"In use (Compressed)",                        L"使用中(已压缩)")      \
     X(PerfAvailable,          L"Available",                                  L"可用")                \
     X(PerfCommitted,          L"Committed",                                  L"已提交")              \

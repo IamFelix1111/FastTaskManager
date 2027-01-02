@@ -59,6 +59,7 @@ public:
     int VisibleItemCount() const { return VisibleItems(); }
     int PaintedSnapshot() const { return paintedSnapshot_; }   // how fresh the last painting was (self-test)
     int SelectedItem() const { return selected_; }
+    int CoreCount() const { return int(cores_.size()); }         // logical processors with their own history
     int StatHitCount() const { return int(statHits_.size()); }        // the values shown on the right (self-test)
     bool StatHitRect(int index, RECT* rc) const;
     const std::wstring& StatHitText(int index) const;
@@ -89,6 +90,7 @@ private:
     bool CopyStatValue(const std::wstring& text);
     struct StatHit { RECT rect; std::wstring value; };
     static constexpr UINT kCopyFlashTimer = 2;
+    void DrawCoreGrid(HDC dc, const RECT& area);                 // one small graph per logical processor
     int ItemAt(int y) const;
     int ItemHeight() const { return app_.Scale(78); }
     int VisibleItems() const;         // whole items that fit into the list on the left
@@ -100,6 +102,7 @@ private:
 
     App& app_;
     std::vector<Series> items_;
+    std::vector<Series> cores_;      // one history per logical processor, recorded always
     int selected_ = 0;
     int scroll_ = 0;                  // first item shown in the list on the left
     int clientHeight_ = 0;

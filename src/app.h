@@ -78,6 +78,7 @@ public:
     Tab tab = Tab::Processes;
     bool alwaysOnTop = false;
     bool minimizeOnUse = true;
+    bool cpuPerCore = false;         // Performance page: one CPU graph per logical processor
     std::atomic<int> updateSpeed{ 2 };     // 0 paused, 1 low (2 s), 2 normal (1 s), 3 high (0.5 s)
 
     std::unique_ptr<LiveSnapshot> snap;    // latest snapshot

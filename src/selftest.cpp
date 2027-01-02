@@ -383,6 +383,15 @@ int App::SelfTestTick() {
         note(perf && perf->PaintedSnapshot() > paintedAt14 && snapshotCount_ > snapshotsAt14 && perf->PaintedSnapshot() >= snapshotCount_ - 1,
              L"every new snapshot repaints the visible Performance page (painted " + std::to_wstring(perf ? perf->PaintedSnapshot() : 0)
              + L" of " + std::to_wstring(snapshotCount_) + L" snapshots)");
+        if (perf && snap) {                                     // every logical processor has its own sample
+            const int cores = perf->CoreCount();
+            note(cores == int(snap->sys.coreCpu.size()) && cores > 0,
+                 L"every logical processor has its own CPU sample (" + std::to_wstring(cores) + L" cores)");
+            SendMessageW(perf->hwnd, WM_COMMAND, MAKEWPARAM(ID_GRAPH_PERCORE, 0), 0);
+            note(cpuPerCore && CaptureToPng(hwnd, dir + L"performance-cores.png"), L"the CPU graph splits into one small graph per logical processor; captured performance-cores.png");
+            SendMessageW(perf->hwnd, WM_COMMAND, MAKEWPARAM(ID_GRAPH_OVERALL, 0), 0);
+            note(!cpuPerCore, L"and back to the overall utilization graph");
+        }
         if (perf && perf->StatHitCount() > 0) {                 // clicking a value copies it to the clipboard
             int hit = -1;
             for (int i = 0; i < perf->StatHitCount() && hit < 0; ++i)

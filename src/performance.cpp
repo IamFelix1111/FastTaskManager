@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // performance.cpp - the Performance tab: see performance.h.
 #include "performance.h"
+#include "resource.h"
 #include "strings.h"
 #include "util.h"
 
@@ -129,6 +130,8 @@ void PerfTab::OnSnapshot(const LiveSnapshot& snap) {
     }
     items_ = std::move(next);
     if (selected_ >= int(items_.size())) selected_ = int(items_.size()) - 1;
+    if (cores_.size() < snap.sys.coreCpu.size()) cores_.resize(snap.sys.coreCpu.size());   // cores never reorder
+    for (size_t i = 0; i < snap.sys.coreCpu.size(); ++i) cores_[i].Push(float(snap.sys.coreCpu[i]));
     UpdateScrollbar();              // clamps the range only: where the user scrolled stays where it is
     if (IsWindowVisible(hwnd)) InvalidateRect(hwnd, nullptr, FALSE);
 }
@@ -274,6 +277,25 @@ LRESULT PerfTab::HandleMessage(UINT msg, WPARAM wp, LPARAM lp) {
         }
         return 0;
     }
+    case WM_CONTEXTMENU: {                       // the CPU graph can be split per logical processor
+        if (selected_ >= 0 && selected_ < int(items_.size()) && items_[selected_].kind == SeriesCpu) {
+            HMENU modes = CreatePopupMenu();
+            AppendMenuW(modes, MF_STRING | (app_.cpuPerCore ? 0 : MF_CHECKED), ID_GRAPH_OVERALL, Tr(Str::GraphOverall));
+            AppendMenuW(modes, MF_STRING | (app_.cpuPerCore ? MF_CHECKED : 0), ID_GRAPH_PERCORE, Tr(Str::GraphPerCore));
+            HMENU menu = CreatePopupMenu();
+            AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(modes), Tr(Str::GraphChange));
+            TrackPopupMenu(menu, TPM_RIGHTBUTTON, GET_X_LPARAM(lp), GET_Y_LPARAM(lp), 0, hwnd, nullptr);
+            DestroyMenu(menu);
+        }
+        return 0;
+    }
+    case WM_COMMAND:                              // the choice of the graph mode menu
+        if (LOWORD(wp) == ID_GRAPH_OVERALL || LOWORD(wp) == ID_GRAPH_PERCORE) {
+            app_.cpuPerCore = LOWORD(wp) == ID_GRAPH_PERCORE;
+            InvalidateRect(hwnd, nullptr, FALSE);
+            return 0;
+        }
+        return 0;
     case WM_TIMER:
         if (wp == kCopyFlashTimer) {
             KillTimer(hwnd, kCopyFlashTimer);
@@ -328,6 +350,29 @@ void PerfTab::EnsureBitmap(HDC reference, int width, int height) {
     SelectObject(memoryDc_, bitmap_);
     bitmapWidth_ = width;
     bitmapHeight_ = height;
+}
+
+// One small graph per logical processor, like Task Manager's split CPU view: a grid of
+// near-square cells, each filled like the big graph and numbered by its core.
+void PerfTab::DrawCoreGrid(HDC dc, const RECT& area) {
+    const int count = int(cores_.size());
+    int columns = int(std::ceil(std::sqrt(double(count))));
+    if (columns < 1) columns = 1;
+    const int rows = (count + columns - 1) / columns;
+    const int gap = app_.Scale(4);
+    const int cellWidth = (area.right - area.left - (columns - 1) * gap) / columns;
+    const int cellHeight = (area.bottom - area.top - (rows - 1) * gap) / rows;
+    const HGDIOBJ oldFont = SelectObject(dc, UiFont(app_));
+    for (int i = 0; i < count; ++i) {
+        const int column = i % columns, row = i / columns;
+        RECT cell{ area.left + column * (cellWidth + gap), area.top + row * (cellHeight + gap),
+                   area.left + column * (cellWidth + gap) + cellWidth, area.top + row * (cellHeight + gap) + cellHeight };
+        DrawGraph(dc, cell, cores_[i], 1.0f);
+        RECT number{ cell.left + app_.Scale(3), cell.top + app_.Scale(2), cell.right, cell.top + app_.Scale(18) };
+        SetTextColor(dc, kCpuColor);
+        DrawTextW(dc, std::to_wstring(i).c_str(), -1, &number, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
+    }
+    SelectObject(dc, oldFont);
 }
 
 // Filled columns like Task Manager's graphs; the newest sample touches the right edge.
@@ -402,6 +447,7 @@ void PerfTab::StatsFor(const Series& series, const SysLive& sys, float& scale, s
         stats.push_back({ Str::PerfUptime, util::UptimeText(GetTickCount64() / 1000) });
         stats.push_back({ Str::PerfThreads, number(sys.threadCount) });
         stats.push_back({ Str::PerfHandles, number(sys.handleCount) });
+        stats.push_back({ Str::PerfLogical, number((std::max)(sys.coreCpu.size(), cores_.size())) });
         break;
     }
 }
@@ -460,10 +506,12 @@ void PerfTab::Paint(HDC dc, const RECT& rc) {
         const int x0 = leftWidth + app_.Scale(14), x1 = rc.right - app_.Scale(14);
         const int graphBottom = (std::max)(app_.Scale(14) + app_.Scale(60), int(rc.bottom) * 55 / 100);
         RECT graph{ x0, app_.Scale(14), x1, graphBottom };
-        DrawGraph(mem, graph, series, scale);
+        if (series.kind == SeriesCpu && app_.cpuPerCore && !cores_.empty()) DrawCoreGrid(mem, graph);
+        else DrawGraph(mem, graph, series, scale);
 
         std::wstring scaleText;
-        switch (series.kind) {
+        if (series.kind == SeriesCpu && app_.cpuPerCore && !cores_.empty()) scaleText.clear();
+        else switch (series.kind) {
         case SeriesCpu: scaleText = L"100%"; break;
         case SeriesMemory: scaleText = util::BytesText(sys.physTotal); break;
         case SeriesDisk: scaleText = util::ByteRateText(scale); break;

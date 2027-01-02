@@ -19,6 +19,7 @@ namespace {
 
 constexpr ULONG kSystemProcessInformation = 5;
 constexpr ULONG kSystemPerformanceInformation = 2;
+constexpr ULONG kSystemProcessorPerformanceInformation = 8;   // one entry per logical processor
 constexpr DWORD kIfTypeLoopback = 24;            // IF_TYPE_SOFTWARE_LOOPBACK
 constexpr DWORD kIfOperUp = 1;                // IfOperStatusUp
 constexpr ULONG kPowerProcessorInformation = 11; // POWER_INFORMATION_LEVEL::ProcessorInformation
@@ -27,6 +28,19 @@ constexpr ULONG kPowerProcessorInformation = 11; // POWER_INFORMATION_LEVEL::Pro
 // Windows SDK, but the layout has been stable since Windows 7 and is asserted
 // below for x64.
 typedef LONG KPRIORITY;
+
+// SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION (winternl.h has only a stub).  Kernel time
+// includes idle time, so busy = (Kernel + User) - Idle, exactly like the total above.
+typedef struct _FTM_SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION {
+    LARGE_INTEGER IdleTime;
+    LARGE_INTEGER KernelTime;
+    LARGE_INTEGER UserTime;
+    LARGE_INTEGER DpcTime;
+    LARGE_INTEGER InterruptTime;
+    ULONG InterruptCount;
+    ULONG Reserved;
+} FTM_SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION;
+static_assert(sizeof(FTM_SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION) == 48, "unexpected layout on x64");
 
 // PROCESSOR_POWER_INFORMATION (ntpoapi.h is not part of the public SDK).
 typedef struct _FTM_PROCESSOR_POWER_INFORMATION {
@@ -392,6 +406,30 @@ void Snapshotter::CollectSystem(LiveSnapshot& snap, ULONGLONG sysIdle, ULONGLONG
     if (GlobalMemoryStatusEx(&ms)) {
         s.physTotal = ms.ullTotalPhys;
         s.physAvail = ms.ullAvailPhys;
+    }
+
+    // ---- per logical processor: idle vs total time, the same delta as the total above ----
+    {
+        s.coreCpu.clear();
+        const DWORD ncpu = GetActiveProcessorCount(ALL_PROCESSOR_GROUPS);
+        std::vector<FTM_SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION> cores(ncpu ? ncpu : 1);
+        ULONG returned = 0;
+        if (ncpu && NtQuerySystemInformation(kSystemProcessorPerformanceInformation, cores.data(), ULONG(sizeof(cores[0]) * cores.size()), &returned) >= 0) {
+            const int count = int(returned / sizeof(cores[0]));
+            s.coreCpu.resize(count);
+            corePrev_.resize(count);
+            for (int i = 0; i < count; ++i) {
+                const ULONGLONG idle = ULONGLONG(cores[i].IdleTime.QuadPart);
+                const ULONGLONG total = ULONGLONG(cores[i].KernelTime.QuadPart) + ULONGLONG(cores[i].UserTime.QuadPart);
+                const CoreSample prev = corePrev_[i];
+                corePrev_[i] = { idle, total };
+                if (!prev.total || total < prev.total || idle < prev.idle) continue;   // first sample or a counter reset
+                const ULONGLONG dTotal = total - prev.total, dIdle = idle - prev.idle;
+                s.coreCpu[i] = dTotal ? std::clamp(1.0 - double(dIdle) / double(dTotal), 0.0, 1.0) : 0.0;
+            }
+        } else {
+            corePrev_.clear();
+        }
     }
 
     alignas(8) BYTE perf[1024] = {};

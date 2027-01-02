@@ -58,6 +58,10 @@
 #define ID_ACC_END_TASK         40313
 #define ID_ACC_NEW_TASK         40314
 
+// performance page graph modes
+#define ID_GRAPH_OVERALL        40320       // CPU: one graph for all logical processors
+#define ID_GRAPH_PERCORE        40321       // CPU: one small graph per logical processor
+
 // ---- timers ----------------------------------------------------------------
 #define TIMER_REBUILD           1
 #define TIMER_ENDTASK_CHECK     2

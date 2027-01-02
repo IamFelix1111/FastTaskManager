@@ -252,6 +252,7 @@ void LoadSettings(App& app) {
     app.detailSortCol = int(read(L"DetailSortCol", 0));
     app.detailSortAsc = read(L"DetailSortAsc", 1) != 0;
     app.startTab = int(read(L"Tab", 0));
+    app.cpuPerCore = read(L"CpuPerCore", 0) != 0;
     app.startMaximized = read(L"Maximized", 0) != 0;
 
     RECT rc{};
@@ -277,6 +278,7 @@ void SaveSettings(const App& app) {
     write(L"DetailSortCol", DWORD(app.detailSortCol));
     write(L"DetailSortAsc", app.detailSortAsc);
     write(L"Tab", DWORD(app.tab));
+    write(L"CpuPerCore", app.cpuPerCore);
     const bool maximized = !IsIconic(app.hwnd) && (GetWindowLongW(app.hwnd, GWL_STYLE) & WS_MAXIMIZE) != 0;
     write(L"Maximized", maximized);
     if (!IsIconic(app.hwnd) && !maximized) {
